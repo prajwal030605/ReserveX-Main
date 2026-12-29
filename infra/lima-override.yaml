@@ -1,5 +1,10 @@
-# M1A uses Docker's Unix socket. No guest TCP or UDP port needs to reach macOS.
+# Forward only the Compose database, on loopback at both ends.
 portForwards:
+  - guestIP: 127.0.0.1
+    guestPort: 15432
+    hostIP: 127.0.0.1
+    hostPort: 15432
+    proto: tcp
   - guestIP: 0.0.0.0
     guestIPMustBeZero: false
     proto: any

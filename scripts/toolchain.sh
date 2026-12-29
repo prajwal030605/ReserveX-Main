@@ -38,9 +38,57 @@ case "${1:-check}" in
     colima stop reservex
     exit 0
     ;;
-  check) ;;
-  *) fail "Usage: $0 [start|check|stop]" ;;
+  check|db-up|db-history|db-down) ;;
+  *) fail "Usage: $0 [start|check|stop|db-up|db-history|db-down]" ;;
 esac
+
+compose=$(command -v docker-compose) || fail "Install the Homebrew docker-compose plugin."
+ln -s "$compose" "$DOCKER_CONFIG/cli-plugins/docker-compose"
+socket="$COLIMA_HOME/reservex/docker.sock"
+export DOCKER_HOST="unix://$socket"
+
+if [[ "${1:-check}" == db-* ]]; then
+  [[ -S "$socket" ]] || fail "ReserveX Docker is unavailable. Run scripts/toolchain.sh start and retry."
+  # Spring reads only the two files in db/. The administrator password stays outside it.
+  umask 077
+  secrets="$HOME/.reservex/db"
+  admin="$HOME/.reservex/postgres-admin-password"
+  credentials=("$admin" "$secrets/spring.datasource.password" "$secrets/spring.flyway.password")
+  if [[ "$1" == db-up && ! -e "$secrets" && ! -e "$admin" ]]; then
+    volumes=$(docker volume ls -q --filter label=com.docker.compose.project=reservex)
+    [[ -z "$volumes" ]] || fail "Existing ReserveX data found. Restore the original credentials first."
+    mkdir "$secrets"
+    for file in "${credentials[@]}"; do
+      openssl rand -hex 32 | tr -d '\n' > "$file"
+    done
+  fi
+  for file in "${credentials[@]}"; do
+    [[ -s "$file" ]] || fail "Missing local credential file $file. Restore it before continuing."
+  done
+
+  POSTGRES_PASSWORD=$(cat "$admin")
+  export POSTGRES_PASSWORD
+  db=(docker compose -p reservex -f infra/compose.yaml)
+  if [[ "$1" == db-down ]]; then
+    "${db[@]}" down
+    exit 0
+  fi
+  if [[ "$1" == db-history ]]; then
+    "${db[@]}" exec -T postgres psql -X -U postgres -d reservex -c \
+      "SELECT version, description, installed_on, success
+       FROM reservex.flyway_schema_history WHERE type = 'SQL' ORDER BY installed_rank"
+    exit 0
+  fi
+
+  "${db[@]}" up -d --wait --wait-timeout 90
+  RESERVEX_APP_PASSWORD=$(cat "$secrets/spring.datasource.password")
+  RESERVEX_MIGRATION_PASSWORD=$(cat "$secrets/spring.flyway.password")
+  export RESERVEX_APP_PASSWORD RESERVEX_MIGRATION_PASSWORD
+  "${db[@]}" exec -T -e RESERVEX_APP_PASSWORD -e RESERVEX_MIGRATION_PASSWORD postgres \
+    psql -X -v ON_ERROR_STOP=1 -U postgres -d reservex < infra/bootstrap.sql
+  echo "ReserveX development and test databases are ready."
+  exit 0
+fi
 
 JAVA_HOME=$(/usr/libexec/java_home -F -v 21) || fail "Install an OpenJDK 21 JDK."
 export JAVA_HOME
@@ -67,10 +115,6 @@ echo "Node v$version"
 printf 'npm '
 npm --version
 
-compose=$(command -v docker-compose) || fail "Install the Homebrew docker-compose plugin."
-ln -s "$compose" "$DOCKER_CONFIG/cli-plugins/docker-compose"
-socket="$COLIMA_HOME/reservex/docker.sock"
-export DOCKER_HOST="unix://$socket"
 docker compose version
 if [[ ! -S "$socket" ]] || ! docker version --format 'Docker client {{.Client.Version}}, engine {{.Server.Version}}'; then
   fail "ReserveX Docker is unavailable. Run scripts/toolchain.sh start and retry."
