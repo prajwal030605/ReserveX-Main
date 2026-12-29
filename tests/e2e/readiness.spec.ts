@@ -16,6 +16,8 @@ test('reads the real Spring Boot response through the local proxy on load and re
       await page.goto('/')
     } else {
       await page.keyboard.press('Tab')
+      await expect(page.getByRole('link', { name: 'My account' })).toBeFocused()
+      await page.keyboard.press('Tab')
       const button = page.getByRole('button', { name: 'Check again' })
       await expect(button).toBeFocused()
       await button.press('Enter')

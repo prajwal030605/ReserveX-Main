@@ -48,3 +48,42 @@ button {
 
 .perforation::before { left: -25px; }
 .perforation::after { right: -25px; }
+
+@layer base {
+  :is(a, button):focus-visible {
+    outline: 3px solid var(--color-primary);
+    outline-offset: 3px;
+  }
+
+  label {
+    display: block;
+    font-size: 0.875rem;
+    font-weight: 600;
+    margin-bottom: 8px;
+  }
+
+  button:disabled { cursor: wait; }
+}
+
+@layer components {
+  .nav-link {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg text-sm font-semibold text-primary hover:underline;
+  }
+
+  .primary-action {
+    @apply flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-primary px-5 font-semibold text-white hover:bg-[#2f2a9d] disabled:opacity-70;
+  }
+
+  .field {
+    @apply flex min-h-12 items-center gap-3 rounded-lg border border-[#9998a9] bg-white pl-3 text-secondary focus-within:border-primary focus-within:ring-2 focus-within:ring-primary;
+  }
+
+  .field input {
+    @apply min-h-12 w-full min-w-0 text-ink outline-none placeholder:text-secondary;
+  }
+
+  .field input:last-child { padding-right: 12px; }
+  .field svg, .notice svg { @apply size-5 shrink-0; }
+  .notice { @apply mt-4 flex items-start gap-2 text-sm font-medium; }
+  form .notice { margin-top: 0; }
+}

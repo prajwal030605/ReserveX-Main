@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 640" fill="none">
+  <title>Live music beneath the Delhi skyline</title>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#3321a2"/>
+      <stop offset=".38" stop-color="#8460e7"/>
+      <stop offset=".66" stop-color="#fa8898"/>
+      <stop offset="1" stop-color="#ffcf96"/>
+    </linearGradient>
+    <linearGradient id="sun" x2="0" y2="1">
+      <stop stop-color="#fff0ae"/><stop offset="1" stop-color="#ff973f"/>
+    </linearGradient>
+    <pattern id="rays" width="8" height="7" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.2" fill="#38135c" opacity=".35"/>
+    </pattern>
+    <filter id="print">
+      <feTurbulence baseFrequency=".6" numOctaves="3" stitchTiles="stitch"/>
+      <feColorMatrix type="saturate" values="0"/>
+    </filter>
+    <path id="spark" d="M0-16C2-3 2-2 13 0 2 2 2 3 0 16-2 3-2 2-13 0-2-2-2-3 0-16" fill="#fff5bd"/>
+    <g id="dome" fill="#543296">
+      <path d="M0 0h44v-36h-4Q50-48 24-66l-2-12-2 12Q-6-48 4-36H0Z"/>
+      <path d="M5-28h34M5-33h34" stroke="#c46795" stroke-width="2"/>
+      <path d="M9-9v-10m13 10v-10m13 10v-10" stroke="#fb9a8b" stroke-width="4" stroke-linecap="round"/>
+    </g>
+    <g id="guest">
+      <path d="M-38 96q-1-56 16-63l13-5v-9q-8-8-7-26 0-14 17-15 15 1 15 16 2 15-8 26v7l16 6q16 8 16 63Z"/>
+    </g>
+    <path id="arm" d="M-12 158-9 80l2-44-7-18-5-10q-1-6 4-3l8 9-2-23q2-7 5-1L0 8l3-26q3-5 5 1L6 8l6-22q3-4 4 1l-4 25 7-15q4-3 4 3l-6 22L6 38l5 47 10 73Z"/>
+    <g id="crowd">
+      <use href="#guest" transform="translate(0 0) rotate(-7)"/>
+      <use href="#guest" transform="translate(48 -18) scale(.86)"/>
+      <use href="#guest" transform="translate(96 6) rotate(11)"/>
+      <use href="#guest" transform="translate(151 -9) scale(1.1)"/>
+    </g>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h480v640H0z"/>
+  <path d="M-10 0h135L403 520h-7ZM467 0H350L75 516h4Z" fill="#ffefeb" opacity=".12"/>
+  <path d="M-70 149 292 511h-6L-36 268Zm630-93L216 510h4l330-305Z" fill="#ffb7dd" opacity=".16"/>
+  <g stroke="#d9baff" opacity=".45">
+    <circle cx="240" cy="315" r="205"/><circle cx="240" cy="315" r="216"/>
+  </g>
+  <circle cx="240" cy="315" r="180" fill="url(#sun)"/>
+  <path d="M0 267q32-35 57-21 22-27 43-5l64 6H0m282 12 70-6q16-23 32-12 24-33 59-9l37-6v33Zm-247 43 71-6q19-10 31 0l61 6Z" fill="#ffbd94"/>
+  <path d="M-2 339h94l66-6H-2m340-29h142v-13Z" fill="#fff0ae" opacity=".7"/>
+  <g>
+    <use href="#spark" transform="translate(105 95) scale(1.25)"/>
+    <use href="#spark" transform="translate(340 66) scale(.7)"/>
+    <use href="#spark" transform="translate(410 174)"/>
+    <use href="#spark" transform="translate(195 50) scale(.45)"/>
+    <use href="#spark" transform="translate(71 160) scale(.52)"/>
+    <use href="#spark" transform="translate(379 94) scale(.4)"/>
+    <use href="#spark" transform="translate(289 100) scale(.42)"/>
+  </g>
+  <g stroke="#54276e" stroke-width="3" stroke-linecap="round">
+    <path d="M193 219q10-2 16 5 3-9 13-10m6-24q8-1 12 5 5-9 12-9m-8 45q7-2 12 4 3-6 10-8"/>
+  </g>
+  <path d="M0 398h24v-23h24v7h23v-17h41v15h35v-6h37v63h112v-63h67v-12h32v7h15v-14h32v16h38v144H0Z" fill="#c15a8b"/>
+  <g transform="translate(370 404)">
+    <use href="#dome" transform="translate(0 0) scale(1.27)"/>
+    <use href="#dome" transform="translate(-25 0) scale(.65)"/>
+    <use href="#dome" transform="translate(53 0) scale(.65)"/>
+  </g>
+  <g fill="#49277e">
+    <path d="M58 439h44L88 278h-3v-17h-9v17h-4Z"/>
+    <path d="M69 373h22m-20-35h18m-15-29h12m-10-29h8" stroke="#e67491" stroke-width="4"/>
+    <path d="M60 377h40m-34-35h28m-24-29h20m-19-30h18" stroke="#49277e" stroke-width="5"/>
+    <path d="M0 442v-48h46v24h56v-22h40v19h64v17h90v-27h35v-14h93v-9h56v127H0Z"/>
+  </g>
+  <g fill="#30206d">
+    <path d="M158 451V330h-7v-17h12v-22h27v-14h100v14h27v22h12v17h-7v121h-44v-53c0-51-76-51-76 0v53Z"/>
+    <path d="M180 283v-10h120v10Zm-14 3v-7h20v7Zm128 0v-7h20v7Z"/>
+    <path fill="#e48188" d="M169 296h142v4H169zm-10 22h161v3H159zm3 15h156v3H162zm9 11h12v44h-12zm126 0h12v44h-12z"/>
+    <path d="M192 420v-20c0-70 96-70 96 0v20M197 305h86" stroke="#aa528b" stroke-width="3" fill="none"/>
+    <path fill="#211450" d="M148 455v-26h56v26zm127-26h57v26h-57z"/>
+  </g>
+  <path d="M0 401q154 59 253 36  90 0 227-39v242H0Z" fill="url(#rays)"/>
+  <g fill="#362175">
+    <use href="#crowd" transform="translate(0 460) scale(.82)"/>
+    <use href="#crowd" transform="translate(156 464) scale(.82)"/>
+    <use href="#crowd" transform="translate(309 453) scale(.82)"/>
+    <use href="#crowd" transform="translate(460 450) scale(.82)"/>
+  </g>
+  <path fill="#221452" d="M0 495h480v145H0z"/>
+  <g fill="#221452">
+    <use href="#arm" transform="translate(141 390) rotate(-19) scale(.72)"/>
+    <use href="#arm" transform="translate(332 382) rotate(13) scale(.9)"/>
+    <use href="#arm" transform="translate(443 395) rotate(25) scale(.7)"/>
+    <use href="#crowd" transform="translate(-10 490)"/>
+    <use href="#crowd" transform="translate(191 476)"/>
+    <use href="#crowd" transform="translate(375 483)"/>
+  </g>
+  <g fill="#130e38">
+    <use href="#arm" transform="translate(41 359) rotate(-16) scale(1.36)"/>
+    <use href="#arm" transform="translate(251 424) rotate(16)"/>
+    <use href="#arm" transform="translate(413 342) rotate(11) scale(1.45)"/>
+    <use href="#guest" transform="translate(18 555) scale(1.7)"/>
+    <use href="#guest" transform="translate(107 514) scale(1.7)"/>
+    <use href="#guest" transform="translate(199 567) scale(1.5)"/>
+    <use href="#guest" transform="translate(286 534) scale(1.35)"/>
+    <use href="#guest" transform="translate(380 508) scale(1.6)"/>
+    <use href="#guest" transform="translate(476 564) scale(1.56)"/>
+  </g>
+  <path d="M0 0h480v640H0Z" filter="url(#print)" opacity=".14"/>
+</svg>
