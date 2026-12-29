@@ -2,7 +2,7 @@
 
 ReserveX is an event booking project about a race between two buyers. Both can select A6. When they ask to hold it, only one should get the seat. If the other buyer requested A6 and A7 together, that buyer should get neither seat and a clear way to try again.
 
-**Current stage · M1B.2** — Spring Boot now connects to local PostgreSQL. Flyway creates the users and roles tables. The build runs 15 database checks and two HTTP tests. Database readiness, React and booking features come later.
+**Current stage · M1B.3** — Spring Boot checks local PostgreSQL on every `GET /api/v1/health`. Flyway creates the users and roles tables. The build runs 15 database checks and four HTTP tests. The React client is next.
 
 ## Run the backend
 
@@ -29,22 +29,35 @@ JAVA_HOME="$(/usr/libexec/java_home -F -v 21)" ./mvnw clean verify
 
 If your terminal already uses JDK 21, the two commands inside `api/` are `./mvnw clean verify` and `java -jar target/reservex-api-0.0.1-SNAPSHOT.jar`.
 
-Check for 17 tests with zero failures, errors or skips and `BUILD SUCCESS`. The tests use `reservex_test` and roll back their fixtures. The JAR uses `reservex`. On first startup in each database, Flyway applies [V1](api/src/main/resources/db/migration/V1__users_and_roles.sql). Later starts validate the existing migration.
+Check for 19 tests with zero failures, errors or skips and `BUILD SUCCESS`. The tests use `reservex_test` and roll back their fixtures. The JAR uses `reservex`. On first startup in each database, Flyway applies [V1](api/src/main/resources/db/migration/V1__users_and_roles.sql). Later starts validate the existing migration.
 
-### 3. Check the results
+### 3. Check database readiness
 
 After `Started ReserveXApplication`, open a second terminal at the repository root.
 
 ```sh
 scripts/toolchain.sh db-history
-curl -i -H 'Accept: application/json' http://127.0.0.1:8080/
+curl -i --max-time 10 http://127.0.0.1:8080/api/v1/health
 ```
 
-Expect one successful SQL migration, version 1, labelled `users and roles`. Restart the JAR and run `db-history` again. The row and its installation time should be unchanged.
+Expect one successful SQL migration, version 1, labelled `users and roles`. The [health endpoint](api/src/main/java/com/reservex/health/HealthController.java) runs `SELECT 1` through the application's connection pool. A successful query returns HTTP 200 with `{"status":"UP","database":"UP"}`. Both success and failure responses set `Cache-Control: no-store` so clients get a fresh result. The root path `/` still returns 404.
 
-**HTTP 404 at `/` is expected.** Tomcat is listening and there is no handler for that path. A dedicated database readiness endpoint is planned for M1B.3.
+You can also open [tests/bruno](tests/bruno/) as a collection in Bruno and send **Check database readiness**. It checks the healthy response and the cache policy on port 8080.
 
-### 4. Stop without losing data
+### 4. Try a database outage (optional)
+
+Leave the API running. This interrupts both local ReserveX databases, so finish any tests first. Run these commands from the repository root.
+
+```sh
+scripts/toolchain.sh db-down
+curl -i --max-time 10 http://127.0.0.1:8080/api/v1/health
+scripts/toolchain.sh db-up
+curl -i --max-time 10 http://127.0.0.1:8080/api/v1/health
+```
+
+The first request should return HTTP 503 with `Retry-After: 5`. The `application/problem+json` response includes the code `DATABASE_UNAVAILABLE` and a `requestId` you can find in the API log. The second request should return 200 without restarting Java. If the connection to port 8080 is refused, check that the API is running. PostgreSQL must be available when the API first starts so Flyway can validate the schema.
+
+### 5. Stop without losing data
 
 Press **Ctrl+C** in the server terminal to stop it. If port 8080 is busy, append `--server.port=8081` to the Java command and change the request URL to port 8081.
 
@@ -71,7 +84,7 @@ If a later build cannot connect, repeat step 1. Keep applied migration files unc
 
 The local project notes include `STATUS.md` for progress, `LEARNING.md` for walkthroughs and `INTERVIEW.md` for practice. The original Stitch prototypes live separately under `.stitch/`.
 
-Next, the API will report whether PostgreSQL can actually answer a query. Then `web/` will hold React and TypeScript. Browser and load tests will go in `tests/e2e/` and `tests/load/` when those workflows exist.
+Next, `web/` will hold the React and TypeScript client that displays the API status. Browser and load tests will go in `tests/e2e/` and `tests/load/` when those workflows exist.
 
 ## Check the local setup on macOS
 
