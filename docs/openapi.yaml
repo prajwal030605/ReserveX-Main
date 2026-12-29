@@ -1,0 +1,49 @@
+openapi: 3.0.3
+info:
+  title: ReserveX local API
+  version: 1.0.0
+servers:
+  - url: http://127.0.0.1:8080
+paths:
+  /api/v1/health:
+    get:
+      operationId: checkReadiness
+      summary: Check whether the API can run a PostgreSQL query
+      responses:
+        '200':
+          description: The query succeeded using the application connection pool.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, database]
+                properties:
+                  status: { type: string, enum: [UP] }
+                  database: { type: string, enum: [UP] }
+        '503':
+          description: The API could not acquire or use a database connection.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Retry-After:
+              description: Suggested delay in seconds before checking again.
+              schema: { type: integer, example: 5 }
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                required: [status, title, code, detail, requestId]
+                properties:
+                  status: { type: integer, enum: [503] }
+                  title: { type: string, example: Service Unavailable }
+                  code: { type: string, enum: [DATABASE_UNAVAILABLE] }
+                  detail: { type: string, example: Database unavailable. Try again in a few seconds. }
+                  requestId: { type: string, format: uuid }
+components:
+  headers:
+    NoStore:
+      description: Each request must check the current connection.
+      schema: { type: string, enum: [no-store] }

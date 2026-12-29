@@ -2,7 +2,11 @@
 
 ReserveX is an event booking project about a race between two buyers. Both can select A6. When they ask to hold it, only one should get the seat. If the other buyer requested A6 and A7 together, that buyer should get neither seat and a clear way to try again.
 
-**Current stage · M1B.3** — Spring Boot checks local PostgreSQL on every `GET /api/v1/health`. Flyway creates the users and roles tables. The build runs 15 database checks and four HTTP tests. The React client is next.
+**Current stage · M1 complete** — The React page checks Spring Boot and local PostgreSQL with one request. It distinguishes an unreachable API from a database problem and lets you retry without reloading. Flyway creates the users and roles tables. Accounts and event booking are still planned.
+
+[Desktop status screen](docs/screenshots/status-desktop.png) · [Phone during a database outage](docs/screenshots/database-outage-phone.png)
+
+To run the complete local demo, [start the backend](#run-the-backend), then [start the web app](#run-the-web-app) in another terminal. No cloud service or account is required.
 
 ## Run the backend
 
@@ -44,9 +48,34 @@ Expect one successful SQL migration, version 1, labelled `users and roles`. The 
 
 You can also open [tests/bruno](tests/bruno/) as a collection in Bruno and send **Check database readiness**. It checks the healthy response and the cache policy on port 8080.
 
-### 4. Try a database outage (optional)
+## Run the web app
 
-Leave the API running. This interrupts both local ReserveX databases, so finish any tests first. Run these commands from the repository root.
+Leave the JAR running on **8080**. In a second terminal at the repository root, use Node.js 24.22.1. With NVM installed, `nvm use` reads [.nvmrc](.nvmrc). Skip that command if the selected Node version already matches. The root npm workspace installs the frontend and test tools from one lockfile.
+
+```sh
+nvm use
+npm ci
+npm run dev
+```
+
+Open [ReserveX on port 5173](http://127.0.0.1:5173/). Expect **All systems ready**, with **Up** for both services. The page checks on load and on **Check again**. The time shows the last completed check. The [Vite proxy](web/vite.config.ts) forwards `/api/v1/health` to Spring Boot. PostgreSQL credentials stay on the server.
+
+### Run the browser tests
+
+Keep the backend and database running. From the repository root with the same Node version, install Playwright's Chromium headless shell once, then run the tests.
+
+```sh
+npx playwright install chromium --only-shell --no-remove
+npm run test:e2e
+```
+
+The test command runs `npm run build` to type-check and bundle the app, starts a local preview on **4173**, then stops that preview after seven tests. The real API must be available. Separate tests simulate network failure, error responses, malformed data and a stalled request. Failure screenshots stay in `tests/e2e/test-results/`.
+
+## Verify recovery
+
+**API outage.** With the page open, stop the JAR with **Ctrl+C**. Select **Check again**. The API shows **Unavailable** and PostgreSQL shows **Unknown**. Restart the JAR from step 2, wait for startup and select **Try again**. Both rows should return to **Up**.
+
+**Database outage.** Leave the API running. This interrupts both local ReserveX databases, so finish any tests first. Run the commands from the repository root. Select **Check again** after stopping the database and **Try again** after restarting it.
 
 ```sh
 scripts/toolchain.sh db-down
@@ -55,11 +84,11 @@ scripts/toolchain.sh db-up
 curl -i --max-time 10 http://127.0.0.1:8080/api/v1/health
 ```
 
-The first request should return HTTP 503 with `Retry-After: 5`. The `application/problem+json` response includes the code `DATABASE_UNAVAILABLE` and a `requestId` you can find in the API log. The second request should return 200 without restarting Java. If the connection to port 8080 is refused, check that the API is running. PostgreSQL must be available when the API first starts so Flyway can validate the schema.
+The first request should return HTTP 503 with `Retry-After: 5`. The API is reachable, so the page identifies the database problem. The `application/problem+json` response includes the code `DATABASE_UNAVAILABLE` and a `requestId` you can find in the API log. The second request should return 200 without restarting Java. PostgreSQL must be available when the API first starts so Flyway can validate the schema.
 
-### 5. Stop without losing data
+## Stop without losing data
 
-Press **Ctrl+C** in the server terminal to stop it. If port 8080 is busy, append `--server.port=8081` to the Java command and change the request URL to port 8081.
+Press **Ctrl+C** in the Vite and Java terminals. The local web app expects the API on port 8080. If a required port is busy, check which app owns it before stopping anything.
 
 From the repository root, remove the running container and stop the VM. The named volume keeps PostgreSQL data between runs.
 
@@ -76,6 +105,9 @@ If a later build cannot connect, repeat step 1. Keep applied migration files unc
 | --- | --- |
 | [api/src/main/](api/src/main/) | [Spring Boot entry point](api/src/main/java/com/reservex/ReserveXApplication.java) and [local settings](api/src/main/resources/application.properties). |
 | [api/src/test/](api/src/test/) | [PostgreSQL constraints and privileges](api/src/test/java/com/reservex/IdentitySchemaTests.java) and [HTTP tests](api/src/test/java/com/reservex/ReserveXApplicationTests.java). |
+| [web/src/status/](web/src/status/) | [Request and response checks](web/src/status/readiness.ts) and [React status page](web/src/status/StatusPage.tsx). |
+| [tests/e2e/](tests/e2e/) | [Playwright tests](tests/e2e/readiness.spec.ts) against the built frontend. |
+| [docs/openapi.yaml](docs/openapi.yaml) | Current HTTP response contract for the local API. |
 | [docs/design/](docs/design/) | Follow the customer journey from [discovery](docs/design/01-discovery-desktop.png) to a [seat conflict](docs/design/05-conflict-phone.png) or [checkout](docs/design/06-checkout-desktop.png). |
 | [docs/architecture/](docs/architecture/README.md) | Trace the proposed system, reservation sequence and data model. |
 | [scripts/toolchain.sh](scripts/toolchain.sh) | Start, test and stop the project’s local Docker environment. |
@@ -84,7 +116,7 @@ If a later build cannot connect, repeat step 1. Keep applied migration files unc
 
 The local project notes include `STATUS.md` for progress, `LEARNING.md` for walkthroughs and `INTERVIEW.md` for practice. The original Stitch prototypes live separately under `.stitch/`.
 
-Next, `web/` will hold the React and TypeScript client that displays the API status. Browser and load tests will go in `tests/e2e/` and `tests/load/` when those workflows exist.
+Next, M2 adds customer registration, sign-in, session security and role checks. Load testing comes later in `tests/load/`.
 
 ## Check the local setup on macOS
 

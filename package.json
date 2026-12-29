@@ -1,0 +1,16 @@
+{
+  "name": "reservex",
+  "private": true,
+  "type": "module",
+  "workspaces": ["web"],
+  "scripts": {
+    "dev": "npm run dev --workspace web",
+    "build": "tsc --noEmit && npm run build --workspace web",
+    "test:e2e": "npm run build && playwright test --config tests/e2e/playwright.config.ts"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/node": "24.19.5",
+    "typescript": "7.1.2"
+  }
+}

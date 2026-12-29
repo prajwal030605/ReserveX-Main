@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 284 204" fill="none">
+  <defs>
+    <path id="ticket" d="M9 0h168a9 9 0 0 1 9 9v32a11 11 0 0 0 0 22v32a9 9 0 0 1-9 9H9a9 9 0 0 1-9-9V63a11 11 0 0 0 0-22V9a9 9 0 0 1 9-9Z"/>
+    <path id="spark" d="M0-12Q1-1 11 0 1 1 0 12-1 1-11 0-1-1 0-12Z"/>
+    <pattern id="lines" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(40)">
+      <path d="M0 0v5" stroke="#fff" stroke-opacity=".45" stroke-width="2"/>
+    </pattern>
+  </defs>
+  <g transform="translate(77 20) rotate(14)">
+    <use href="#ticket" fill="#cecaff"/>
+    <use href="#ticket" fill="url(#lines)"/>
+    <path d="M135 4v96" stroke="#746ce5" stroke-width="2" stroke-dasharray="4 5"/>
+    <path d="M149 17h22m-22 6h22m-22 10h22m-22 6h22m-22 10h22m-22 9h22" stroke="#827ae1" stroke-width="3"/>
+  </g>
+  <g transform="translate(25 80) rotate(-13)">
+    <use href="#ticket" fill="#3b36bd"/>
+    <path d="M135 4v96" stroke="#c5c0ff" stroke-width="2" stroke-dasharray="4 5"/>
+    <path d="M150 17h21m-21 5h21m-21 11h21m-21 7h21m-21 6h21m-21 10h21m-21 9h21m-21 6h21m-21 11h21m-21 5h21" stroke="white" stroke-width="2"/>
+    <path d="M150 28h21m-21 23h21m-21 10h21m-21 16h21" stroke="white" stroke-width="4"/>
+    <path d="M23 14h92a5 5 0 0 1 5 5v66a5 5 0 0 1-5 5H23a5 5 0 0 1-5-5V19a5 5 0 0 1 5-5Z" stroke="#918aff" stroke-width="1.5"/>
+    <path fill="white" d="m69 23 8 19 21 2-16 14 5 20-18-11-18 11 5-20-16-14 21-2Z"/>
+    <use href="#spark" transform="translate(35 64) scale(.6)" fill="#c5c0ff"/>
+    <use href="#spark" transform="translate(100 31) scale(.5)" fill="#c5c0ff"/>
+  </g>
+  <g fill="#3b36bd">
+    <use href="#spark" transform="translate(38 41)"/>
+    <use href="#spark" transform="translate(244 172) scale(.8)"/>
+    <circle cx="21" cy="55" r="2.5"/>
+    <circle cx="222" cy="183" r="2.5"/>
+  </g>
+  <path d="m176 23 3-13m8 16 8-11m3 18 12-6" stroke="#827ae1" stroke-width="4" stroke-linecap="round"/>
+</svg>

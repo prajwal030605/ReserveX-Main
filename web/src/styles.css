@@ -1,0 +1,50 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+
+@theme {
+  --font-sans: 'Inter Variable', system-ui, sans-serif;
+  --color-paper: #faf8f3;
+  --color-ink: #171923;
+  --color-secondary: #505665;
+  --color-primary: #3b36bd;
+  --color-success: #116348;
+  --color-error: #a1232d;
+  --color-tint: #f0efff;
+  --color-line: #dedde4;
+}
+
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+}
+
+button {
+  cursor: pointer;
+}
+
+.ticket {
+  box-shadow: 0 4px 16px rgb(23 25 35 / 4%);
+  overflow: hidden;
+}
+
+.perforation {
+  position: relative;
+  margin-inline: 12px;
+  height: 1px;
+  background: repeating-linear-gradient(to right, #c6c4d5 0 6px, transparent 6px 12px);
+}
+
+.perforation::before,
+.perforation::after {
+  content: '';
+  position: absolute;
+  top: -12px;
+  width: 25px;
+  height: 25px;
+  border: 1px solid var(--color-line);
+  border-radius: 50%;
+  background: var(--color-paper);
+}
+
+.perforation::before { left: -25px; }
+.perforation::after { right: -25px; }
