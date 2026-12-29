@@ -1,0 +1,21 @@
+meta {
+  name: Refresh token
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/api/v1/auth/csrf
+  body: none
+  auth: none
+}
+
+script:post-response {
+  bru.setVar("csrf", res.body.token);
+}
+
+tests {
+  test("Refresh token", () => {
+    expect(res.status).to.equal(200);
+  });
+}

@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: ReserveX local API
-  version: 1.0.0
+  version: 1.1.0
 servers:
   - url: http://127.0.0.1:8080
 paths:
@@ -42,7 +42,156 @@ paths:
                   code: { type: string, enum: [DATABASE_UNAVAILABLE] }
                   detail: { type: string, example: Database unavailable. Try again in a few seconds. }
                   requestId: { type: string, format: uuid }
+  /api/v1/auth/csrf:
+    get:
+      operationId: getCsrfToken
+      summary: Start or reuse a session and read its current CSRF token
+      responses:
+        '200':
+          description: Send the token in the named header with the same session cookie. Refresh after login and logout.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [headerName, token]
+                properties:
+                  headerName: { type: string, enum: [X-CSRF-TOKEN] }
+                  token: { type: string }
+  /api/v1/auth/register:
+    post:
+      operationId: registerCustomer
+      summary: Register one customer without signing in
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      security: [{ session: [], csrf: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [displayName, email, password]
+              properties:
+                displayName: { type: string, minLength: 1, maxLength: 80 }
+                email: { type: string, format: email, maxLength: 254 }
+                password: { type: string, format: password, writeOnly: true, minLength: 15, maxLength: 128 }
+      responses:
+        '201': { description: Customer created. Sign in separately. }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Retry' }
+  /api/v1/auth/login:
+    post:
+      operationId: login
+      summary: Verify credentials and rotate the session ID
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      security: [{ session: [], csrf: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, password]
+              properties:
+                email: { type: string, format: email, maxLength: 254 }
+                password: { type: string, format: password, writeOnly: true, minLength: 1, maxLength: 128 }
+      responses:
+        '200': { $ref: '#/components/responses/Profile' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Retry' }
+        '503': { $ref: '#/components/responses/Retry' }
+  /api/v1/me:
+    get:
+      operationId: myAccount
+      summary: Read the signed-in account and optionally check workspace access
+      security: [{ session: [] }]
+      parameters:
+        - name: workspace
+          in: query
+          schema: { $ref: '#/components/schemas/Role' }
+      responses:
+        '200': { $ref: '#/components/responses/Profile' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Retry' }
+  /api/v1/auth/logout:
+    post:
+      operationId: logout
+      summary: Invalidate the session and clear the cookie
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      security: [{ session: [], csrf: [] }]
+      responses:
+        '204': { description: Signed out. }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
 components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: JSESSIONID
+      description: Initially anonymous. The session ID changes on successful sign-in.
+    csrf:
+      type: apiKey
+      in: header
+      name: X-CSRF-TOKEN
+  parameters:
+    Origin:
+      in: header
+      name: Origin
+      required: true
+      schema: { type: string, format: uri }
+      description: The browser supplies its own origin. Local clients use the loopback API origin.
+  schemas:
+    Role:
+      type: string
+      enum: [CUSTOMER, ORGANIZER, ADMIN]
+    AccountProblem:
+      type: object
+      required: [status, title, code, detail, requestId]
+      properties:
+        status: { type: integer }
+        title: { type: string }
+        code: { type: string }
+        detail: { type: string }
+        requestId: { type: string, format: uuid }
+  responses:
+    Profile:
+      description: Current account and assigned roles.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [id, displayName, email, roles]
+            properties:
+              id: { type: string, format: uuid }
+              displayName: { type: string }
+              email: { type: string, format: email }
+              roles:
+                type: array
+                items: { $ref: '#/components/schemas/Role' }
+    Problem:
+      description: Invalid input, rejected credentials, denied access or an existing account.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/AccountProblem' }
+    Retry:
+      description: Too many attempts or an unavailable dependency.
+      headers:
+        Retry-After:
+          schema: { type: integer }
+          description: Wait this many seconds before retrying.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/AccountProblem' }
   headers:
     NoStore:
       description: Each request must check the current connection.

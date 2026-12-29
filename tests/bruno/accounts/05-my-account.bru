@@ -1,0 +1,19 @@
+meta {
+  name: My account
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/api/v1/me
+  body: none
+  auth: none
+}
+
+tests {
+  test("My account", () => {
+    expect(res.status).to.equal(200);
+    expect(res.body.roles).to.deep.equal(["CUSTOMER"]);
+    expect(res.body.email).to.equal(bru.getVar("testEmail"));
+  });
+}

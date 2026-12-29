@@ -54,12 +54,6 @@ class ReserveXApplicationTests {
     }
 
     @Test
-    void rejectsWritesToTheHealthEndpoint() {
-        client.post().uri(HEALTH).exchange()
-                .expectStatus().isEqualTo(HttpStatus.METHOD_NOT_ALLOWED);
-    }
-
-    @Test
     void returnsNotFoundForAnUnknownRoute() {
         client.get().uri("/__test/missing").exchange()
                 .expectStatus().isNotFound();

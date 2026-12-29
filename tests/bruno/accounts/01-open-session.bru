@@ -1,0 +1,24 @@
+meta {
+  name: Open session
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/v1/auth/csrf
+  body: none
+  auth: none
+}
+
+script:post-response {
+  bru.setVar("csrf", res.body.token);
+  bru.setVar("testEmail", "bruno-" + Date.now() + "@example.test");
+  bru.setVar("testPassword", bru.interpolate("{{$randomUUID}}"));
+}
+
+tests {
+  test("Open session", () => {
+    expect(res.status).to.equal(200);
+    expect(/^[0-9a-f-]{36}$/i.test(bru.getVar("testPassword"))).to.equal(true);
+  });
+}

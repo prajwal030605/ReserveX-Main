@@ -1,0 +1,30 @@
+meta {
+  name: Register customer
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/v1/auth/register
+  body: json
+  auth: none
+}
+
+headers {
+  Origin: {{baseUrl}}
+  X-CSRF-TOKEN: {{csrf}}
+}
+
+body:json {
+  {
+    "email": "{{testEmail}}",
+    "displayName": "Bruno Demo",
+    "password": "{{testPassword}}"
+  }
+}
+
+tests {
+  test("Register customer", () => {
+    expect(res.status).to.equal(201);
+  });
+}
