@@ -1,0 +1,6 @@
+# M1A uses Docker's Unix socket. No guest TCP or UDP port needs to reach macOS.
+portForwards:
+  - guestIP: 0.0.0.0
+    guestIPMustBeZero: false
+    proto: any
+    ignore: true

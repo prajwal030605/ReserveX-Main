@@ -1,0 +1,18 @@
+# Machine-specific files and credentials
+.DS_Store
+.idea/
+*.iml
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.log
+
+# Local Stitch exports. Approved references live in docs/design/.
+/.stitch/
+
+# Build output and installed packages
+node_modules/
+/web/dist/
+/api/target/
