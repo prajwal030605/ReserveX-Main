@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: ReserveX local API
-  version: 1.5.0
+  version: 1.6.0
 servers:
   - url: http://127.0.0.1:8080
 paths:
@@ -214,7 +214,10 @@ paths:
         Only CUSTOMER accounts can hold seats. Send the same key on a network retry.
         An identical set in any order replays the recorded result. Different input under a recorded key
         returns KEY_REUSED. A new choice needs a new key. SEAT_CONFLICT lists conflicting show seat IDs.
-        HOLD_EXISTS means this account already has a hold for this show. SALES_CLOSED excludes new holds.
+        HOLD_EXISTS means this account has an active hold for this show. SALES_CLOSED excludes new holds.
+        A fresh request reclaims expired groups even if background cleanup is offline.
+        The original receipt and expiry stay fixed on replay. Follow Location for current status.
+        After a retryable 503, wait for Retry-After and retry the same key.
         Allow up to 30 attempts per customer per minute on this application instance.
       security: [{ session: [], csrf: [] }]
       parameters:
@@ -248,6 +251,7 @@ paths:
     get:
       operationId: activeHolds
       summary: Resume unexpired holds for the current customer
+      description: Reads never extend a deadline. Elapsed holds disappear even before scheduled cleanup.
       security: [{ session: [] }]
       parameters:
         - $ref: '#/components/parameters/Limit'
@@ -273,6 +277,7 @@ paths:
     get:
       operationId: readHold
       summary: Read the owner's current order state with the original price and deadline
+      description: At or after the deadline an unpaid hold returns 410 HOLD_EXPIRED, including after reconnect.
       security: [{ session: [] }]
       responses:
         '200':
@@ -289,6 +294,9 @@ paths:
     delete:
       operationId: releaseHold
       summary: Release the entire owned group once
+      description: |
+        A release that reaches the deadline while waiting for locks expires the full group and returns 410.
+        Repeated requests for an expired order cannot change seats acquired by a later customer.
       security: [{ session: [], csrf: [] }]
       parameters:
         - $ref: '#/components/parameters/Origin'

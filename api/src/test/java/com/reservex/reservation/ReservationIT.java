@@ -2,7 +2,6 @@ package com.reservex.reservation;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
-import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -13,18 +12,17 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
-import java.util.concurrent.CyclicBarrier;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.springframework.test.context.TestPropertySource;
 import tools.jackson.databind.JsonNode;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+@TestPropertySource(properties = "reservex.expiry.enabled=false")
 @Timeout(120)
 class ReservationIT extends HoldHttpFixture {
     @Test
@@ -60,59 +58,6 @@ class ReservationIT extends HoldHttpFixture {
                 WHERE o.show_id = ? AND e.topic = 'HOLD_CREATED' AND e.status = 'READY'
                   AND o.total_paise = (SELECT sum(price_paise) FROM order_seats WHERE order_id = o.id)
                 """, Integer.class, show));
-    }
-
-    private static List<Reply> race(List<Callable<Reply>> actions, Runnable afterStart) throws Exception {
-        var start = new CyclicBarrier(actions.size() + 1);
-        try (var clients = Executors.newVirtualThreadPerTaskExecutor()) {
-            var responses = new ArrayList<Future<Reply>>();
-            for (var action : actions) {
-                responses.add(clients.submit(() -> {
-                    start.await(10, TimeUnit.SECONDS);
-                    return action.call();
-                }));
-            }
-            start.await(10, TimeUnit.SECONDS);
-            afterStart.run();
-            var results = new ArrayList<Reply>();
-            for (var response : responses) results.add(response.get(20, TimeUnit.SECONDS));
-            return results;
-        }
-    }
-
-    private Connection block(UUID offer) throws Exception {
-        var gate = DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
-        gate.setAutoCommit(false);
-        try (var lock = gate.prepareStatement("SELECT id FROM reservex.show_seats WHERE id = ? FOR UPDATE")) {
-            lock.setObject(1, offer);
-            assertTrue(lock.executeQuery().next());
-        }
-        return gate;
-    }
-
-    private void unlock(Connection gate) {
-        try {
-            gate.commit();
-        } catch (SQLException ex) {
-            throw new AssertionError(ex);
-        }
-    }
-
-    private void waitForLocks(Connection gate, int expected) {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
-        try (var query = gate.createStatement()) {
-            do {
-                // Isolated server. Count different waiting sessions, independent of the HTTP start barrier.
-                try (var result = query.executeQuery("SELECT count(DISTINCT pid) FROM pg_locks WHERE NOT granted")) {
-                    result.next();
-                    if (result.getInt(1) >= expected) return;
-                }
-                Thread.sleep(5);
-            } while (System.nanoTime() < deadline);
-            fail("Did not observe " + expected + " independent PostgreSQL lock waits");
-        } catch (Exception ex) {
-            throw new AssertionError(ex);
-        }
     }
 
     @Test

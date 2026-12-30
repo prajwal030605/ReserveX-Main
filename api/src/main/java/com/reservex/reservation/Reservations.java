@@ -18,6 +18,16 @@ class Reservations {
     private record Window(Timestamp open, Timestamp close) {}
     private record Offer(UUID id, long price, String label, String section, boolean blocked) {}
     private record Order(String status, Timestamp expires) {}
+    private record Occupant(UUID seat, UUID order, String status, Timestamp expires) {}
+
+    // Leave the current transaction (including its key claim) before taking any other order lock.
+    private static class ElapsedHolds extends RuntimeException {
+        final List<UUID> ids;
+
+        ElapsedHolds(List<UUID> ids) {
+            this.ids = ids;
+        }
+    }
 
     private final JdbcTemplate db;
     private final NamedParameterJdbcTemplate named;
@@ -32,9 +42,19 @@ class Reservations {
     }
 
     Hold create(UUID customer, String key, UUID show, List<UUID> ids) {
-        var result = transactions.run(() -> requests.once(customer, key, show, ids,
-                () -> allocate(customer, show, ids)));
-        return result.requireHold();
+        // One pass can find the customer's old hold, the next all stale owners of the requested seats.
+        for (int attempt = 0; attempt < 3; attempt++) {
+            try {
+                var result = transactions.run(() -> requests.once(customer, key, show, ids,
+                        () -> allocate(customer, show, ids)));
+                return result.requireHold();
+            } catch (ElapsedHolds elapsed) {
+                if (attempt == 2) break;
+                for (var id : elapsed.ids) expire(id);
+            }
+        }
+        throw new ApiFailure(HttpStatus.SERVICE_UNAVAILABLE, "RESERVATION_BUSY",
+                "Seat availability changed. Retry the same request shortly.");
     }
 
     private Result allocate(UUID customer, UUID show, List<UUID> ids) {
@@ -46,10 +66,16 @@ class Reservations {
                 """, (rs, n) -> new Window(rs.getTimestamp(1), rs.getTimestamp(2)), show);
         if (windows.isEmpty()) throw ReservationViews.unavailable();
         var window = windows.getFirst();
-        var existing = db.queryForList("""
-                SELECT id FROM orders WHERE customer_id = ? AND show_id = ? AND status = 'HELD' FOR UPDATE
-                """, UUID.class, customer, show);
-        if (!existing.isEmpty()) return alreadyHeld();
+        record Current(UUID id, Timestamp expires) {}
+        var existing = db.query("""
+                SELECT id, expires_at FROM orders
+                WHERE customer_id = ? AND show_id = ? AND status = 'HELD' FOR UPDATE
+                """, (rs, n) -> new Current(rs.getObject(1, UUID.class), rs.getTimestamp(2)), customer, show);
+        if (!existing.isEmpty()) {
+            var current = existing.getFirst();
+            if (!clock().before(current.expires())) throw new ElapsedHolds(List.of(current.id()));
+            return alreadyHeld();
+        }
 
         // The SQL order is shared by every buyer and release, regardless of click order.
         var offers = named.query("""
@@ -65,16 +91,22 @@ class Reservations {
         }
 
         // The lock query's snapshot can predate a competing commit. Never lock another buyer's order here.
-        var conflicts = named.queryForList("""
-                SELECT show_seat_id FROM order_seats WHERE show_seat_id IN (:ids)
-                AND released_at IS NULL ORDER BY show_seat_id
-                """, Map.of("ids", ids), UUID.class);
+        var occupants = named.query("""
+                SELECT a.show_seat_id, o.id, o.status, o.expires_at
+                FROM order_seats a JOIN orders o ON o.id = a.order_id
+                WHERE a.show_seat_id IN (:ids) AND a.released_at IS NULL ORDER BY a.show_seat_id
+                """, Map.of("ids", ids), (rs, n) -> new Occupant(rs.getObject(1, UUID.class),
+                rs.getObject(2, UUID.class), rs.getString(3), rs.getTimestamp(4)));
         var now = clock();
         if (now.before(window.open()) || !now.before(window.close())) {
             return Result.conflict("SALES_CLOSED", "Sales are not open. Choose another performance.", List.of());
         }
-        if (!conflicts.isEmpty()) {
-            return Result.conflict("SEAT_CONFLICT", "Some seats were taken. Choose replacements.", conflicts);
+        if (!occupants.isEmpty()) {
+            var elapsed = occupants.stream().filter(o -> o.status().equals("HELD") && !now.before(o.expires()))
+                    .map(Occupant::order).distinct().toList();
+            if (!elapsed.isEmpty()) throw new ElapsedHolds(elapsed);
+            return Result.conflict("SEAT_CONFLICT", "Some seats were taken. Choose replacements.",
+                    occupants.stream().map(Occupant::seat).toList());
         }
 
         long total = 0;
@@ -112,25 +144,36 @@ class Reservations {
     }
 
     void release(UUID customer, UUID id) {
-        transactions.run(() -> {
-            releaseOwned(customer, id);
-            return null;
+        boolean expired = transactions.run(() -> {
+            var shows = db.queryForList("""
+                    SELECT h.id FROM shows h JOIN orders o ON o.show_id = h.id
+                    WHERE o.id = ? AND o.customer_id = ? FOR SHARE OF h
+                    """, UUID.class, id, customer);
+            if (shows.isEmpty()) throw Hold.missing();
+            return close(id, true);
+        });
+        // Returning 410 inside the transaction would roll back the expiry.
+        if (expired) throw Hold.expired();
+    }
+
+    boolean expire(UUID id) {
+        return transactions.run(() -> {
+            var shows = db.queryForList("""
+                    SELECT h.id FROM shows h JOIN orders o ON o.show_id = h.id
+                    WHERE o.id = ? AND o.status = 'HELD' FOR SHARE OF h
+                    """, UUID.class, id);
+            return !shows.isEmpty() && close(id, false);
         });
     }
 
-    private void releaseOwned(UUID customer, UUID id) {
-        // Locate the owner's show and acquire its shared lock before locking the order.
-        var shows = db.queryForList("""
-                SELECT h.id FROM shows h JOIN orders o ON o.show_id = h.id
-                WHERE o.id = ? AND o.customer_id = ? FOR SHARE OF h
-                """, UUID.class, id, customer);
-        if (shows.isEmpty()) throw Hold.missing();
+    // Both paths already hold the show lock. Only a customer may release a still-valid group.
+    private boolean close(UUID id, boolean customerRelease) {
         var order = db.queryForObject("""
-                SELECT status, expires_at FROM orders WHERE id = ? AND customer_id = ? FOR UPDATE
-                """, (rs, n) -> new Order(rs.getString(1), rs.getTimestamp(2)), id, customer);
-        if (order.status().equals("RELEASED")) return;
-        if (order.status().equals("EXPIRED")) throw Hold.expired();
+                SELECT status, expires_at FROM orders WHERE id = ? FOR UPDATE
+                """, (rs, n) -> new Order(rs.getString(1), rs.getTimestamp(2)), id);
         if (!order.status().equals("HELD")) {
+            if (!customerRelease || order.status().equals("RELEASED")) return false;
+            if (order.status().equals("EXPIRED")) return true;
             throw new ApiFailure(HttpStatus.CONFLICT, "NOT_A_HOLD", "Review this order in My bookings.");
         }
         var seats = db.queryForList("""
@@ -138,7 +181,8 @@ class Reservations {
                 WHERE a.order_id = ? ORDER BY ss.id FOR UPDATE OF ss
                 """, UUID.class, id);
         var now = clock();
-        if (!now.before(order.expires())) throw Hold.expired();
+        boolean expired = !now.before(order.expires());
+        if (!expired && !customerRelease) return false;
         int released = db.update("""
                 UPDATE order_seats SET released_at = ?, updated_at = ?
                 WHERE order_id = ? AND released_at IS NULL
@@ -147,10 +191,11 @@ class Reservations {
             throw new ApiFailure(HttpStatus.CONFLICT, "HOLD_CHANGED", "Refresh this order before trying again.");
         }
         db.update("""
-                UPDATE orders SET status = 'RELEASED', closed_at = ?, close_reason = 'CUSTOMER', updated_at = ?
+                UPDATE orders SET status = ?, closed_at = ?, close_reason = ?, updated_at = ?
                 WHERE id = ?
-                """, now, now, id);
-        enqueue(id, "HOLD_RELEASED", now);
+                """, expired ? "EXPIRED" : "RELEASED", now, expired ? "DEADLINE" : "CUSTOMER", now, id);
+        enqueue(id, expired ? "HOLD_EXPIRED" : "HOLD_RELEASED", now);
+        return expired;
     }
 
     private Timestamp clock() {

@@ -21,6 +21,7 @@ class HoldTransactions {
     HoldTransactions(PlatformTransactionManager manager, JdbcTemplate db) {
         this.db = db;
         transaction = new TransactionTemplate(manager);
+        transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         transaction.setTimeout(4);
     }

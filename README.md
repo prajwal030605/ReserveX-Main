@@ -2,7 +2,7 @@
 
 ReserveX is an event booking project about a race between two buyers. Both can select A6. When they ask to hold it, only one should get the seat. If the other buyer requested A6 and A7 together, that buyer should get neither seat and a clear way to try again.
 
-**Current stage · M4B complete** — Organizers can set up venues, seats and priced performances. Admins can request changes or approve shows. Guests can [find an event](#find-an-event-without-signing-in) and view live availability through the API. Customers can [hold or release a group](#hold-and-release-seats) through the API. Seat selection in the browser comes in M4D.
+**Current stage · M4C complete** — Organizers can publish reviewed events and guests can [find a performance](#find-an-event-without-signing-in). Customers can [hold or release seats](#hold-and-release-seats) through the API. Expired groups are reclaimed on demand and in the background. The browser seat picker follows in M4D.
 
 [Discovery on desktop](docs/screenshots/discovery-desktop.png) · [Discovery on phone](docs/screenshots/discovery-phone.png) · [Filters](docs/screenshots/filters-phone.png) · [Show picker](docs/screenshots/event-detail-desktop.png) · [Phone details](docs/screenshots/event-detail-phone.png)
 
@@ -37,7 +37,7 @@ JAVA_HOME="$(/usr/libexec/java_home -F -v 21)" ./mvnw clean verify
 
 If your terminal already uses JDK 21, the two commands inside `api/` are `./mvnw clean verify` and `java -jar target/reservex-api-0.0.1-SNAPSHOT.jar`.
 
-Check for 130 tests with zero failures, errors or skips and `BUILD SUCCESS`. These Java tests use `reservex_test`. Schema checks roll back. HTTP and concurrency tests remove their own committed fixtures. The JAR uses `reservex`. The [15 Testcontainers checks](#run-the-reservation-integration-tests) run separately with Compose stopped.
+Check for 130 tests with zero failures, errors or skips and `BUILD SUCCESS`. These Java tests use `reservex_test`. Schema checks roll back. HTTP and concurrency tests remove their own committed fixtures. The JAR uses `reservex`. The [23 reservation integration tests](#run-the-reservation-integration-tests) run separately with Compose stopped.
 
 Flyway runs [V1 · identity](api/src/main/resources/db/migration/V1__users_and_roles.sql), [V2 · venues and catalog](api/src/main/resources/db/migration/V2__venues_and_catalog.sql), [V3 · shows and inventory](api/src/main/resources/db/migration/V3__shows_and_inventory.sql), [V4 · orders and allocations](api/src/main/resources/db/migration/V4__orders_and_allocations.sql) and [V5 · retries, queued work, notices and audit](api/src/main/resources/db/migration/V5__idempotency_outbox_notifications_and_audit.sql) in order. It skips versions already installed.
 
@@ -164,7 +164,15 @@ Use the [local demo](#optional-staff-demo) with a disposable catalog. Run [Bruno
 | `GET /me/holds` and `GET /reservations/{id}` | Resume an open hold or follow the Location link for current status. Use the server time for the countdown. |
 | `DELETE /reservations/{id}` | Release every seat in the owned hold. Repeating the release returns 204 and leaves a later buyer untouched. |
 
-Every write needs the expected Origin and current session CSRF token. Retry a timeout with the same key. On `SEAT_CONFLICT` use `conflictingSeatIds` to identify the disputed seats. A changed selection needs a new key. Reads exclude active holds and confirmed seats from availability. Until M4C, an elapsed hold can still prevent a new allocation even when the read view shows the seat as available.
+Every write needs the expected Origin and current session CSRF token. Retry a timeout with the same key. On `SEAT_CONFLICT` use `conflictingSeatIds` to identify the disputed seats. A changed selection needs a new key. Reads exclude active holds and confirmed seats from availability.
+
+### When the five minutes end
+
+Refresh, signing back in and replaying the same request preserve the original deadline. A replay returns the original receipt. Follow its Location link for the current state. Once the PostgreSQL clock reaches the deadline, the hold disappears from `GET /me/holds`. Its owner's GET or DELETE returns 410 `HOLD_EXPIRED`.
+
+A new hold request can reclaim the customer's elapsed hold for that show and any expired groups occupying its requested seats. For example, a request for A6/A7 can expire a previous A5/A6 hold. Both old allocations are released, so A5 is available to others. Each expired order keeps its history and records one `HOLD_EXPIRED` event.
+
+The [scheduled worker](api/src/main/java/com/reservex/reservation/HoldExpiryWorker.java) checks up to 25 candidates at a time, waiting five seconds between batches by default. Set `--reservex.expiry.enabled=false` on the JAR to test recovery without it. Omit that flag when restarting normally. The worker interval is independent of the five-minute customer deadline.
 
 ## Run the reservation integration tests
 
@@ -176,7 +184,7 @@ scripts/toolchain.sh test-holds
 scripts/toolchain.sh db-up
 ```
 
-Testcontainers starts PostgreSQL 17.12 with its own storage, applies V1–V5 and removes the container on normal completion. The saved Compose volume is separate. Run `scripts/toolchain.sh db-up` to restore the development service even if a test fails. See [M4B results and optional race sizes](docs/verification/m4b.md) for T01–T03 and the duplicate-owner query.
+Testcontainers starts isolated PostgreSQL 17.12 databases, applies V1–V5 and removes the containers on normal completion. The saved Compose volume is separate. Run `scripts/toolchain.sh db-up` to restore the development service even if a test fails. See [M4B](docs/verification/m4b.md) for T01–T03 and the duplicate-owner query, and [M4C](docs/verification/m4c.md) for T04, a real five-minute run and scheduled cleanup.
 
 ## Run the browser and API tests
 
@@ -235,7 +243,7 @@ If a later build cannot connect, repeat step 1. Keep applied migration files unc
 | --- | --- |
 | [api/src/main/](api/src/main/) | [Spring Boot entry point](api/src/main/java/com/reservex/ReserveXApplication.java) and [local settings](api/src/main/resources/application.properties). |
 | [api/src/test/](api/src/test/) | [PostgreSQL constraints and privileges](api/src/test/java/com/reservex/IdentitySchemaTests.java) and [HTTP tests](api/src/test/java/com/reservex/ReserveXApplicationTests.java). |
-| [api/src/main/java/com/reservex/reservation/](api/src/main/java/com/reservex/reservation/) | Availability, order reads, hold requests, replay, release and bounded retries. |
+| [api/src/main/java/com/reservex/reservation/](api/src/main/java/com/reservex/reservation/) | Availability, holds, replay, release, expiry and bounded retries. |
 | [api/src/test/java/com/reservex/reservation/](api/src/test/java/com/reservex/reservation/) | Database rules and [authenticated reservation races](api/src/test/java/com/reservex/reservation/ReservationIT.java). |
 | [api/src/main/java/com/reservex/account/](api/src/main/java/com/reservex/account/) | Session security, registration, profile permissions and [account tests](api/src/test/java/com/reservex/account/AccountHttpTests.java). |
 | [api/src/main/java/com/reservex/catalog/](api/src/main/java/com/reservex/catalog/) | Venues, performances, inventory, moderation, [public search](api/src/main/java/com/reservex/catalog/Discovery.java) and [tests](api/src/test/java/com/reservex/catalog/). |
@@ -254,7 +262,7 @@ If a later build cannot connect, repeat step 1. Keep applied migration files unc
 
 The local project notes include `STATUS.md` for progress, `LEARNING.md` for walkthroughs and `INTERVIEW.md` for practice. The original Stitch prototypes live separately under `.stitch/`.
 
-Next, M4C will reclaim elapsed holds during normal requests and through a scheduled worker.
+Next, M4D connects the seat map, accessible list, countdown and conflict recovery in the browser.
 
 ## Check the local setup on macOS
 

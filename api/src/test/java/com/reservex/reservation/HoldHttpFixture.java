@@ -4,11 +4,19 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.SQLException;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -17,9 +25,11 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -29,6 +39,7 @@ import tools.jackson.databind.ObjectMapper;
 import static org.junit.jupiter.api.Assertions.*;
 
 @Testcontainers
+@DirtiesContext
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = "reservex.login.ip-limit=2000")
 @ActiveProfiles("local")
@@ -72,6 +83,7 @@ abstract class HoldHttpFixture {
     @Autowired JdbcTemplate db;
     @Autowired ObjectMapper json;
     @Autowired PasswordEncoder encoder;
+    @Autowired TransactionTemplate transaction;
     @LocalServerPort int port;
 
     final UUID show = UUID.randomUUID();
@@ -107,6 +119,99 @@ abstract class HoldHttpFixture {
 
     UUID seat(String label) {
         return offer(show, label);
+    }
+
+    // Backdate the start, keeping the real five-minute database constraint intact.
+    UUID timedHold(Session user, int remainingMillis, UUID... offers) {
+        return transaction.execute(tx -> {
+            long total = 0;
+            for (var offer : offers) {
+                total += db.queryForObject("SELECT price_paise FROM show_seats WHERE id = ?", Long.class, offer);
+            }
+            var id = db.queryForObject("""
+                    INSERT INTO orders (customer_id, show_id, total_paise, created_at, expires_at)
+                    SELECT ?, ?, ?, deadline - interval '5 minutes', deadline
+                    FROM (SELECT now() + ? * interval '1 millisecond' AS deadline) timing RETURNING id
+                    """, UUID.class, user.user(), show, total, remainingMillis);
+            for (var offer : offers) {
+                db.update("""
+                        INSERT INTO order_seats (order_id, show_id, show_seat_id, price_paise,
+                            seat_label, section_name, created_at)
+                        SELECT o.id, o.show_id, ss.id, ss.price_paise, s.label, sec.name, o.created_at
+                        FROM orders o JOIN show_seats ss ON ss.show_id = o.show_id JOIN seats s ON ss.seat_id = s.id
+                        JOIN sections sec ON sec.id = s.section_id WHERE o.id = ? AND ss.id = ?
+                        """, id, offer);
+            }
+            return id;
+        });
+    }
+
+    String status(UUID id) {
+        return db.queryForObject("SELECT status FROM orders WHERE id = ?", String.class, id);
+    }
+
+    int live(UUID offer) {
+        return db.queryForObject("SELECT count(*) FROM order_seats WHERE show_seat_id = ? AND released_at IS NULL",
+                Integer.class, offer);
+    }
+
+    int expiredEvents(UUID id) {
+        return db.queryForObject("""
+                SELECT count(*) FROM outbox_events WHERE aggregate_id = ? AND topic = 'HOLD_EXPIRED'
+                """, Integer.class, id);
+    }
+
+    static List<Reply> race(List<Callable<Reply>> actions, Runnable afterStart) throws Exception {
+        var start = new CyclicBarrier(actions.size() + 1);
+        try (var clients = Executors.newVirtualThreadPerTaskExecutor()) {
+            var responses = new ArrayList<Future<Reply>>();
+            for (var action : actions) {
+                responses.add(clients.submit(() -> {
+                    start.await(10, TimeUnit.SECONDS);
+                    return action.call();
+                }));
+            }
+            start.await(10, TimeUnit.SECONDS);
+            afterStart.run();
+            var results = new ArrayList<Reply>();
+            for (var response : responses) results.add(response.get(20, TimeUnit.SECONDS));
+            return results;
+        }
+    }
+
+    Connection block(UUID offer) throws Exception {
+        var gate = DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+        gate.setAutoCommit(false);
+        try (var lock = gate.prepareStatement("SELECT id FROM reservex.show_seats WHERE id = ? FOR UPDATE")) {
+            lock.setObject(1, offer);
+            assertTrue(lock.executeQuery().next());
+        }
+        return gate;
+    }
+
+    void unlock(Connection gate) {
+        try {
+            gate.commit();
+        } catch (SQLException ex) {
+            throw new AssertionError(ex);
+        }
+    }
+
+    void waitForLocks(Connection gate, int expected) {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+        try (var query = gate.createStatement()) {
+            do {
+                // Isolated server. Count different waiting sessions, independent of the HTTP start barrier.
+                try (var result = query.executeQuery("SELECT count(DISTINCT pid) FROM pg_locks WHERE NOT granted")) {
+                    result.next();
+                    if (result.getInt(1) >= expected) return;
+                }
+                Thread.sleep(5);
+            } while (System.nanoTime() < deadline);
+            fail("Did not observe " + expected + " independent PostgreSQL lock waits");
+        } catch (Exception ex) {
+            throw new AssertionError(ex);
+        }
     }
 
     record Session(UUID user, String cookie, String token) {}
