@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
+import com.reservex.http.ApiFailure;
 import org.springframework.core.env.Environment;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -15,7 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-class Accounts implements UserDetailsService {
+public class Accounts implements UserDetailsService {
     static final String DEMO_DOMAIN = "@demo.reservex.test";
 
     record Profile(UUID id, String email, String displayName, List<String> roles) {}
@@ -69,9 +70,18 @@ class Accounts implements UserDetailsService {
                 """, (rs, row) -> new Profile(rs.getObject("id", UUID.class), rs.getString("email"),
                         rs.getString("display_name"), List.of((String[]) rs.getArray("roles").getArray())), email);
         if (profiles.isEmpty()) {
-            throw new AccountFailure(HttpStatus.FORBIDDEN, "ACCOUNT_INACTIVE", "This account is no longer active.");
+            throw new ApiFailure(HttpStatus.FORBIDDEN, "ACCOUNT_INACTIVE", "This account is no longer active.");
         }
         return profiles.getFirst();
+    }
+
+    public UUID requireOrganizer(String email) {
+        Profile profile = current(email);
+        if (!profile.roles().contains("ORGANIZER")) {
+            throw new ApiFailure(HttpStatus.FORBIDDEN, "WORKSPACE_FORBIDDEN",
+                    "Sign in with an organizer account.");
+        }
+        return profile.id();
     }
 
     void recordLogin(UUID id) {

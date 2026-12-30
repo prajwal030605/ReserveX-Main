@@ -3,6 +3,7 @@ package com.reservex.account;
 import java.io.IOException;
 import java.util.List;
 
+import com.reservex.http.ApiErrors;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -64,7 +65,7 @@ class AccountSecurity {
     @Bean
     @ConditionalOnWebApplication
     SecurityFilterChain security(HttpSecurity http, HttpSessionSecurityContextRepository contexts,
-            HttpSessionCsrfTokenRepository tokens, AccountErrors errors,
+            HttpSessionCsrfTokenRepository tokens, ApiErrors errors,
             @Value("${reservex.allowed-origins}") List<String> origins) throws Exception {
         return http
                 .securityContext(context -> context.securityContextRepository(contexts))
@@ -75,7 +76,7 @@ class AccountSecurity {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/v1/health", "/api/v1/auth/csrf",
                                 "/api/v1/auth/register", "/api/v1/auth/login").permitAll()
-                        .requestMatchers("/api/v1/me", "/api/v1/auth/logout").authenticated()
+                        .requestMatchers("/api/v1/me", "/api/v1/auth/logout", "/api/v1/organizer/**").authenticated()
                         .requestMatchers("/api/**").denyAll()
                         .anyRequest().permitAll())
                 .exceptionHandling(errorsConfig -> errorsConfig
@@ -93,9 +94,9 @@ class AccountSecurity {
 
     private static class OriginCheck extends OncePerRequestFilter {
         private final List<String> origins;
-        private final AccountErrors errors;
+        private final ApiErrors errors;
 
-        OriginCheck(List<String> origins, AccountErrors errors) {
+        OriginCheck(List<String> origins, ApiErrors errors) {
             this.origins = origins;
             this.errors = errors;
         }

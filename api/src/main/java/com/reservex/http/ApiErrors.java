@@ -1,8 +1,9 @@
-package com.reservex.account;
+package com.reservex.http;
 
 import java.io.IOException;
 import java.util.UUID;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -11,41 +12,46 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.authentication.InternalAuthenticationServiceException;
+import org.springframework.transaction.TransactionException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import tools.jackson.databind.ObjectMapper;
 
-@RestControllerAdvice(assignableTypes = AccountController.class)
-class AccountErrors {
-    private static final Logger log = LoggerFactory.getLogger(AccountErrors.class);
+@RestControllerAdvice(basePackages = {"com.reservex.account", "com.reservex.catalog"})
+public class ApiErrors {
+    private static final Logger log = LoggerFactory.getLogger(ApiErrors.class);
     private final ObjectMapper json;
 
     private record Problem(int status, String title, String code, String detail, UUID requestId) {}
 
-    AccountErrors(ObjectMapper json) {
+    ApiErrors(ObjectMapper json) {
         this.json = json;
     }
 
-    @ExceptionHandler(AccountFailure.class)
-    void failed(AccountFailure failure, HttpServletResponse response) throws IOException {
+    @ExceptionHandler(ApiFailure.class)
+    void failed(ApiFailure failure, HttpServletResponse response) throws IOException {
         send(response, failure.status, failure.code, failure.getMessage());
     }
 
-    @ExceptionHandler({MethodArgumentNotValidException.class, HttpMessageNotReadableException.class})
+    @ExceptionHandler({MethodArgumentNotValidException.class, HttpMessageNotReadableException.class,
+            MethodArgumentTypeMismatchException.class})
     void invalid(HttpServletResponse response) throws IOException {
-        send(response, HttpStatus.BAD_REQUEST, "INVALID_INPUT", "Check the supplied account details.");
+        send(response, HttpStatus.BAD_REQUEST, "INVALID_INPUT", "Check the supplied fields and try again.");
     }
 
-    @ExceptionHandler({DataAccessException.class, InternalAuthenticationServiceException.class})
-    void unavailable(HttpServletResponse response) throws IOException {
-        send(response, HttpStatus.SERVICE_UNAVAILABLE, "ACCOUNT_SERVICE_UNAVAILABLE",
-                "Account services are temporarily unavailable. Try again soon.");
+    @ExceptionHandler({DataAccessException.class, TransactionException.class, InternalAuthenticationServiceException.class})
+    void unavailable(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        boolean catalog = request.getRequestURI().startsWith("/api/v1/organizer/");
+        send(response, HttpStatus.SERVICE_UNAVAILABLE,
+                catalog ? "CATALOG_UNAVAILABLE" : "ACCOUNT_SERVICE_UNAVAILABLE",
+                "Service temporarily unavailable. Try again soon.");
     }
 
-    void send(HttpServletResponse response, HttpStatus status, String code, String detail) throws IOException {
+    public void send(HttpServletResponse response, HttpStatus status, String code, String detail) throws IOException {
         var problem = new Problem(status.value(), status.getReasonPhrase(), code, detail, UUID.randomUUID());
-        log.info("account requestId={} status={} code={}", problem.requestId(), status.value(), code);
+        log.info("api requestId={} status={} code={}", problem.requestId(), status.value(), code);
         response.setStatus(status.value());
         response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
         response.setHeader("Cache-Control", "no-store");

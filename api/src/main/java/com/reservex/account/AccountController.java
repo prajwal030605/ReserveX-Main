@@ -4,6 +4,7 @@ import java.security.Principal;
 import java.util.List;
 import java.util.Map;
 
+import com.reservex.http.ApiFailure;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -69,10 +70,10 @@ class AccountController {
     void register(@Valid @RequestBody Registration input) {
         String email = Accounts.normalize(input.email());
         if (email.endsWith(Accounts.DEMO_DOMAIN)) {
-            throw new AccountFailure(HttpStatus.BAD_REQUEST, "RESERVED_EMAIL", "Choose a different email address.");
+            throw new ApiFailure(HttpStatus.BAD_REQUEST, "RESERVED_EMAIL", "Choose a different email address.");
         }
         if (!accounts.create(email, input.displayName().strip(), encoder.encode(input.password()), List.of("CUSTOMER"))) {
-            throw new AccountFailure(HttpStatus.CONFLICT, "EMAIL_IN_USE", "This email is already registered. Sign in instead.");
+            throw new ApiFailure(HttpStatus.CONFLICT, "EMAIL_IN_USE", "This email is already registered. Sign in instead.");
         }
     }
 
@@ -85,7 +86,7 @@ class AccountController {
             verified = authentication.authenticate(
                     UsernamePasswordAuthenticationToken.unauthenticated(email, input.password()));
         } catch (BadCredentialsException | AccountStatusException failure) {
-            throw new AccountFailure(HttpStatus.UNAUTHORIZED, "BAD_CREDENTIALS", "Email or password is incorrect.");
+            throw new ApiFailure(HttpStatus.UNAUTHORIZED, "BAD_CREDENTIALS", "Email or password is incorrect.");
         }
         Accounts.Profile profile = accounts.current(verified.getName());
         accounts.recordLogin(profile.id());
@@ -104,12 +105,12 @@ class AccountController {
         Accounts.Profile profile;
         try {
             profile = accounts.current(principal.getName());
-        } catch (AccountFailure inactive) {
+        } catch (ApiFailure inactive) {
             endSession(request, response);
             throw inactive;
         }
         if (workspace != null && !profile.roles().contains(workspace)) {
-            throw new AccountFailure(HttpStatus.FORBIDDEN, "WORKSPACE_FORBIDDEN",
+            throw new ApiFailure(HttpStatus.FORBIDDEN, "WORKSPACE_FORBIDDEN",
                     "Your account does not have access to this workspace.");
         }
         return profile;

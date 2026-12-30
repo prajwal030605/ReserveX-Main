@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: ReserveX local API
-  version: 1.1.0
+  version: 1.2.0
 servers:
   - url: http://127.0.0.1:8080
 paths:
@@ -132,6 +132,223 @@ paths:
         '204': { description: Signed out. }
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
+  /api/v1/organizer/venues:
+    get:
+      operationId: listVenues
+      summary: List active venues owned by the session organizer
+      security: [{ session: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Owned records.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VenuePage' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Retry' }
+    post:
+      operationId: createVenue
+      summary: Create an owned venue with all sections and seats
+      security: [{ session: [], csrf: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewVenue' }
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Venue' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Retry' }
+  /api/v1/organizer/venues/{id}:
+    get:
+      operationId: getVenue
+      summary: Read an owned venue and its complete seat layout
+      security: [{ session: [] }]
+      parameters:
+        - $ref: '#/components/parameters/ObjectId'
+      responses:
+        '200':
+          description: Owned records.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Venue' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Retry' }
+    patch:
+      operationId: editVenue
+      summary: Replace venue details and optionally replace an unused layout
+      security: [{ session: [], csrf: [] }]
+      parameters:
+        - $ref: '#/components/parameters/ObjectId'
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VenueEdit' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Venue' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Retry' }
+  /api/v1/organizer/events:
+    get:
+      operationId: listOrganizerEvents
+      summary: List events owned by the session organizer
+      security: [{ session: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Owned records.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventPage' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Retry' }
+    post:
+      operationId: createEvent
+      summary: Create a private draft with version zero
+      security: [{ session: [], csrf: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewEvent' }
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Event' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Retry' }
+  /api/v1/organizer/events/{id}:
+    get:
+      operationId: getOrganizerEvent
+      summary: Read a private event and all configured performances
+      security: [{ session: [] }]
+      parameters:
+        - $ref: '#/components/parameters/ObjectId'
+      responses:
+        '200':
+          description: Owned records.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Event' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Retry' }
+    patch:
+      operationId: editEvent
+      summary: Replace draft details using the latest event version
+      security: [{ session: [], csrf: [] }]
+      parameters:
+        - $ref: '#/components/parameters/ObjectId'
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EventEdit' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Event' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Retry' }
+  /api/v1/organizer/events/{id}/shows:
+    post:
+      operationId: createShow
+      summary: Configure one draft performance and every seat price atomically
+      security: [{ session: [], csrf: [] }]
+      parameters:
+        - $ref: '#/components/parameters/ObjectId'
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ShowInput' }
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConfiguredShow' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Retry' }
+  /api/v1/organizer/shows/{id}:
+    patch:
+      operationId: editShow
+      summary: Replace a draft performance using the latest event version
+      security: [{ session: [], csrf: [] }]
+      parameters:
+        - $ref: '#/components/parameters/ObjectId'
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ShowInput' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConfiguredShow' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Retry' }
 components:
   securitySchemes:
     session:
@@ -144,6 +361,21 @@ components:
       in: header
       name: X-CSRF-TOKEN
   parameters:
+    ObjectId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+      description: Private object ID. Owners see the same 404 for missing and foreign records.
+    Cursor:
+      name: cursor
+      in: query
+      schema: { type: string }
+      description: Omit on the first page. Pass back the last non-null nextCursor for this list.
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
     Origin:
       in: header
       name: Origin
@@ -151,10 +383,206 @@ components:
       schema: { type: string, format: uri }
       description: The browser supplies its own origin. Local clients use the loopback API origin.
   schemas:
+    SeatInput:
+      type: object
+      description: The label is rowLabel followed by seatNo. Use a new segment across an aisle and leave a gap in x.
+      additionalProperties: false
+      required: [rowLabel, seatNo, x, y, segment, accessible]
+      properties:
+        rowLabel: { type: string, pattern: '^[A-Z]{1,8}$' }
+        seatNo: { type: integer, format: int32, minimum: 1 }
+        x: { type: integer, format: int32, minimum: 0 }
+        y: { type: integer, format: int32, minimum: 0 }
+        segment: { type: integer, format: int32, minimum: 0 }
+        accessible: { type: boolean }
+    SectionInput:
+      type: object
+      additionalProperties: false
+      required: [name, seats]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        seats: { type: array, minItems: 1, items: { $ref: '#/components/schemas/SeatInput' } }
+    NewVenue:
+      type: object
+      description: Use an IANA timezone. Array order sets section display order. Labels are unique in the venue and positions are unique within each section.
+      additionalProperties: false
+      required: [name, address, city, timezone, sections]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 150 }
+        address: { type: string, minLength: 1, maxLength: 300 }
+        city: { type: string, minLength: 1, maxLength: 100 }
+        timezone: { type: string, minLength: 1, maxLength: 100 }
+        sections: { type: array, minItems: 1, items: { $ref: '#/components/schemas/SectionInput' } }
+    VenueEdit:
+      type: object
+      description: Omit sections to preserve the layout. Only unused layouts can be replaced. Venues under review or published are locked.
+      additionalProperties: false
+      required: [name, address, city, timezone]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 150 }
+        address: { type: string, minLength: 1, maxLength: 300 }
+        city: { type: string, minLength: 1, maxLength: 100 }
+        timezone: { type: string, minLength: 1, maxLength: 100 }
+        sections: { type: array, minItems: 1, items: { $ref: '#/components/schemas/SectionInput' } }
+    VenuePage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/VenueSummary' } }
+        nextCursor: { type: string, nullable: true }
+    VenueSummary:
+      type: object
+      additionalProperties: false
+      required: [id, name, city]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, minLength: 1, maxLength: 150 }
+        city: { type: string, minLength: 1, maxLength: 100 }
+    Venue:
+      type: object
+      additionalProperties: false
+      required: [id, name, address, city, timezone, sections]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, minLength: 1, maxLength: 150 }
+        address: { type: string, minLength: 1, maxLength: 300 }
+        city: { type: string, minLength: 1, maxLength: 100 }
+        timezone: { type: string, minLength: 1, maxLength: 100 }
+        sections: { type: array, minItems: 1, items: { $ref: '#/components/schemas/Section' } }
+    Section:
+      type: object
+      additionalProperties: false
+      required: [id, name, seats]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, minLength: 1, maxLength: 80 }
+        seats: { type: array, minItems: 1, items: { $ref: '#/components/schemas/Seat' } }
+    Seat:
+      type: object
+      additionalProperties: false
+      required: [id, label, rowLabel, seatNo, x, y, segment, accessible]
+      properties:
+        id: { type: string, format: uuid }
+        label: { type: string }
+        rowLabel: { type: string, pattern: '^[A-Z]{1,8}$' }
+        seatNo: { type: integer, format: int32, minimum: 1 }
+        x: { type: integer, format: int32, minimum: 0 }
+        y: { type: integer, format: int32, minimum: 0 }
+        segment: { type: integer, format: int32, minimum: 0 }
+        accessible: { type: boolean }
+    NewEvent:
+      type: object
+      additionalProperties: false
+      required: [title, slug, category, description]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 150 }
+        slug: { type: string, maxLength: 160, pattern: '^[a-z0-9]+(-[a-z0-9]+)*$' }
+        category: { type: string, enum: [CONCERT, COMEDY, SPORTS, COLLEGE_FEST, WORKSHOP, THEATRE] }
+        description: { type: string, minLength: 1, maxLength: 5000 }
+    EventEdit:
+      type: object
+      additionalProperties: false
+      required: [title, slug, category, description, version]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 150 }
+        slug: { type: string, maxLength: 160, pattern: '^[a-z0-9]+(-[a-z0-9]+)*$' }
+        category: { type: string, enum: [CONCERT, COMEDY, SPORTS, COLLEGE_FEST, WORKSHOP, THEATRE] }
+        description: { type: string, minLength: 1, maxLength: 5000 }
+        version: { type: integer, format: int64, minimum: 0 }
+    EventPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/EventSummary' } }
+        nextCursor: { type: string, nullable: true }
+    EventSummary:
+      type: object
+      additionalProperties: false
+      required: [id, title, status, version]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string, minLength: 1, maxLength: 150 }
+        status: { type: string, enum: [DRAFT, REVIEW, APPROVED, REJECTED, ARCHIVED] }
+        version: { type: integer, format: int64, minimum: 0 }
+    Event:
+      type: object
+      additionalProperties: false
+      required: [id, title, slug, category, description, status, reviewNote, version, shows]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string, minLength: 1, maxLength: 150 }
+        slug: { type: string, maxLength: 160, pattern: '^[a-z0-9]+(-[a-z0-9]+)*$' }
+        category: { type: string, enum: [CONCERT, COMEDY, SPORTS, COLLEGE_FEST, WORKSHOP, THEATRE] }
+        description: { type: string, minLength: 1, maxLength: 5000 }
+        status: { type: string, enum: [DRAFT, REVIEW, APPROVED, REJECTED, ARCHIVED] }
+        reviewNote: { type: string, nullable: true }
+        version: { type: integer, format: int64, minimum: 0 }
+        shows: { type: array, items: { $ref: '#/components/schemas/Show' } }
+    UtcTime:
+      type: string
+      format: date-time
+      description: ISO 8601 UTC with a trailing Z and at most six fractional digits.
+      example: '2027-03-20T14:00:00Z'
+    SectionPrice:
+      type: object
+      additionalProperties: false
+      required: [sectionId, pricePaise]
+      properties:
+        sectionId: { type: string, format: uuid }
+        pricePaise: { type: integer, format: int64, minimum: 1 }
+    ShowInput:
+      type: object
+      description: Supply the current parent event version, one positive INR price in paise per section and physical seat IDs to block. Use an empty array for none. Close sales at least five minutes before the start.
+      additionalProperties: false
+      required: [version, venueId, startsAt, endsAt, salesOpenAt, salesCloseAt, sectionPrices, blockedSeatIds]
+      properties:
+        version: { type: integer, format: int64, minimum: 0 }
+        venueId: { type: string, format: uuid }
+        startsAt: { $ref: '#/components/schemas/UtcTime' }
+        endsAt: { $ref: '#/components/schemas/UtcTime' }
+        salesOpenAt: { $ref: '#/components/schemas/UtcTime' }
+        salesCloseAt: { $ref: '#/components/schemas/UtcTime' }
+        sectionPrices: { type: array, minItems: 1, items: { $ref: '#/components/schemas/SectionPrice' } }
+        blockedSeatIds: { type: array, uniqueItems: true, items: { type: string, format: uuid } }
+    ConfiguredShow:
+      type: object
+      description: Use the returned event version for the next edit.
+      additionalProperties: false
+      required: [version, show]
+      properties:
+        version: { type: integer, format: int64, minimum: 0 }
+        show: { $ref: '#/components/schemas/Show' }
+    Show:
+      type: object
+      additionalProperties: false
+      required: [id, venueId, startsAt, endsAt, salesOpenAt, salesCloseAt, status, seats]
+      properties:
+        id: { type: string, format: uuid }
+        venueId: { type: string, format: uuid }
+        startsAt: { $ref: '#/components/schemas/UtcTime' }
+        endsAt: { $ref: '#/components/schemas/UtcTime' }
+        salesOpenAt: { $ref: '#/components/schemas/UtcTime' }
+        salesCloseAt: { $ref: '#/components/schemas/UtcTime' }
+        status: { type: string, enum: [DRAFT, PUBLISHED, CANCELLED, ENDED] }
+        seats: { type: array, minItems: 1, items: { $ref: '#/components/schemas/ShowSeat' } }
+    ShowSeat:
+      type: object
+      description: id identifies the offer for this performance. seatId identifies a physical position shared across performances.
+      additionalProperties: false
+      required: [id, seatId, sectionId, label, pricePaise, blocked]
+      properties:
+        id: { type: string, format: uuid }
+        seatId: { type: string, format: uuid }
+        sectionId: { type: string, format: uuid }
+        label: { type: string }
+        pricePaise: { type: integer, format: int64, minimum: 1 }
+        blocked: { type: boolean }
     Role:
       type: string
       enum: [CUSTOMER, ORGANIZER, ADMIN]
-    AccountProblem:
+    ApiProblem:
       type: object
       required: [status, title, code, detail, requestId]
       properties:
@@ -179,10 +607,10 @@ components:
                 type: array
                 items: { $ref: '#/components/schemas/Role' }
     Problem:
-      description: Invalid input, rejected credentials, denied access or an existing account.
+      description: Invalid input, rejected credentials, denied access, missing resource, conflict or invalid policy.
       content:
         application/problem+json:
-          schema: { $ref: '#/components/schemas/AccountProblem' }
+          schema: { $ref: '#/components/schemas/ApiProblem' }
     Retry:
       description: Too many attempts or an unavailable dependency.
       headers:
@@ -191,7 +619,7 @@ components:
           description: Wait this many seconds before retrying.
       content:
         application/problem+json:
-          schema: { $ref: '#/components/schemas/AccountProblem' }
+          schema: { $ref: '#/components/schemas/ApiProblem' }
   headers:
     NoStore:
       description: Each request must check the current connection.

@@ -1,12 +1,12 @@
-package com.reservex.account;
+package com.reservex.http;
 
 import org.springframework.http.HttpStatus;
 
-class AccountFailure extends RuntimeException {
+public class ApiFailure extends RuntimeException {
     final HttpStatus status;
     final String code;
 
-    AccountFailure(HttpStatus status, String code, String detail) {
+    public ApiFailure(HttpStatus status, String code, String detail) {
         super(detail);
         this.status = status;
         this.code = code;

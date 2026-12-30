@@ -2,7 +2,7 @@
 
 ReserveX is an event booking project about a race between two buyers. Both can select A6. When they ask to hold it, only one should get the seat. If the other buyer requested A6 and A7 together, that buyer should get neither seat and a clear way to try again.
 
-**Current stage · M2 complete locally** — Register a customer, sign in, reload the page, check your workspaces and sign out. Spring Boot verifies each account's current permissions in PostgreSQL. The event catalog and seat reservations are still planned.
+**Current stage · M3A** — Customers can register and sign in. The [organizer API](#inspect-a-venue-and-two-shows) now manages private event drafts, venues, seating layouts and show prices. The organizer screens, moderation, public discovery and seat reservations are still planned.
 
 [Sign in](docs/screenshots/sign-in-desktop.png) · [Registration](docs/screenshots/register-phone.png) · [Workspace switcher](docs/screenshots/workspaces-phone.png) · [Database outage](docs/screenshots/database-outage-phone.png)
 
@@ -33,7 +33,9 @@ JAVA_HOME="$(/usr/libexec/java_home -F -v 21)" ./mvnw clean verify
 
 If your terminal already uses JDK 21, the two commands inside `api/` are `./mvnw clean verify` and `java -jar target/reservex-api-0.0.1-SNAPSHOT.jar`.
 
-Check for 27 tests with zero failures, errors or skips and `BUILD SUCCESS`. The Java tests use `reservex_test`. Schema checks roll back and account tests remove their own unique fixtures. The JAR uses `reservex`. On first startup in each database, Flyway applies [V1](api/src/main/resources/db/migration/V1__users_and_roles.sql). Later starts validate the existing migration.
+Check for 56 tests with zero failures, errors or skips and `BUILD SUCCESS`. The Java tests use `reservex_test`. Schema checks roll back and HTTP tests remove their own unique fixtures. The JAR uses `reservex`. Flyway applies [V1 · identity](api/src/main/resources/db/migration/V1__users_and_roles.sql), [V2 · venues and catalog](api/src/main/resources/db/migration/V2__venues_and_catalog.sql) and [V3 · shows and inventory](api/src/main/resources/db/migration/V3__shows_and_inventory.sql) in order, skipping versions already installed.
+
+V3 uses the PostgreSQL [btree_gist extension](https://www.postgresql.org/docs/17/btree-gist.html) for the venue schedule constraint. The local PostgreSQL image includes it. The migration login installs it automatically. The runtime login stays restricted.
 
 ### 3. Check database readiness
 
@@ -44,7 +46,7 @@ scripts/toolchain.sh db-history
 curl -i --max-time 10 http://127.0.0.1:8080/api/v1/health
 ```
 
-Expect one successful SQL migration, version 1, labelled `users and roles`. The [health endpoint](api/src/main/java/com/reservex/health/HealthController.java) runs `SELECT 1` through the application's connection pool. A successful query returns HTTP 200 with `{"status":"UP","database":"UP"}`. Both success and failure responses set `Cache-Control: no-store` so clients get a fresh result. The root path `/` still returns 404.
+Expect three successful SQL migrations, versions 1 through 3. The [health endpoint](api/src/main/java/com/reservex/health/HealthController.java) runs `SELECT 1` through the application's connection pool. A successful query returns HTTP 200 with `{"status":"UP","database":"UP"}`. Both success and failure responses set `Cache-Control: no-store` so clients get a fresh result. The root path `/` still returns 404.
 
 You can also open [tests/bruno](tests/bruno/) as a collection in Bruno and send **Check database readiness**. It checks the healthy response and the cache policy on port 8080.
 
@@ -85,6 +87,23 @@ unset demo_password
 | `admin@demo.reservex.test` | Admin |
 
 Sign in as an organizer and switch between the two workspaces. Each choice asks the server for permission. To disable these logins, restart with the default command in step 2. Keep the local profile and its password off hosted systems.
+
+## Inspect a venue and two shows
+
+Use the [optional staff demo](#optional-staff-demo) with the web app running. The local profile creates a private draft on the first run for the first organizer with an empty catalog. Subsequent starts preserve dates and edits. The default profile creates no demo accounts or events.
+
+1. Sign in as `organizer.one@demo.reservex.test`. In the same browser, open [my venues](http://127.0.0.1:5173/api/v1/organizer/venues) and [my events](http://127.0.0.1:5173/api/v1/organizer/events). These links return JSON. Append `/` followed by the item's `id` to each URL to read its details.
+2. **Riverlight Hall, Delhi** has 60 seats. Rows A–B cost ₹4,999, C–D ₹2,499 and E–F ₹999 in both performances. A5 and A6 straddle the aisle. C3 and C4 are together. F1 and F2 are wheelchair spaces. F10 is blocked.
+3. **Midnight Frequencies** has two shows seven and eight days after seeding, both at 7:30 PM local time. Compare A5 in each show's `seats` array. Its physical `seatId` matches, while each performance has its own inventory `id`. Prices use integer paise, so ₹4,999 appears as `499900`. Both performances remain drafts.
+4. Copy the event detail URL. Sign out, sign in as `organizer.two@demo.reservex.test` and open it again. Expect 404. A customer gets 403 on the organizer list and a signed-out visitor gets 401.
+
+The [OpenAPI file](docs/openapi.yaml) describes all ten organizer operations. Send the session cookie, current CSRF token and allowed origin on writes. Use the latest event `version` for edits and show configuration. A stale version returns 409. Send UTC timestamps ending in `Z` and one positive price per section. Close sales at least five minutes before the show. A failed change rolls back the whole transaction.
+
+To keep seat references stable, replace a layout only before configuring shows. For a revised layout, create another venue and move the draft show to it with its new section prices and blocked seat IDs. To repeat the tests without resetting your own catalog, run the following from `api/` on Java 21. The tests create and clean up isolated fixtures.
+
+```sh
+./mvnw -o -B -ntp -Dtest=CatalogSchemaTests,CatalogHttpTests,DemoCatalogTests test
+```
 
 ## Run the browser and API tests
 
@@ -134,6 +153,8 @@ If a later build cannot connect, repeat step 1. Keep applied migration files unc
 | [api/src/main/](api/src/main/) | [Spring Boot entry point](api/src/main/java/com/reservex/ReserveXApplication.java) and [local settings](api/src/main/resources/application.properties). |
 | [api/src/test/](api/src/test/) | [PostgreSQL constraints and privileges](api/src/test/java/com/reservex/IdentitySchemaTests.java) and [HTTP tests](api/src/test/java/com/reservex/ReserveXApplicationTests.java). |
 | [api/src/main/java/com/reservex/account/](api/src/main/java/com/reservex/account/) | Session security, registration, profile permissions and [account tests](api/src/test/java/com/reservex/account/AccountHttpTests.java). |
+| [api/src/main/java/com/reservex/catalog/](api/src/main/java/com/reservex/catalog/) | Owned venues, draft events, dated shows and [inventory tests](api/src/test/java/com/reservex/catalog/). |
+| [api/src/main/java/com/reservex/http/](api/src/main/java/com/reservex/http/) | Shared error responses for accounts and organizer requests. |
 | [web/src/account/](web/src/account/) | Sign-in, registration, workspace selection, API requests and return links. |
 | [web/src/status/](web/src/status/) | [Request and response checks](web/src/status/readiness.ts) and [React status page](web/src/status/StatusPage.tsx). |
 | [tests/e2e/](tests/e2e/) | Playwright checks for [readiness](tests/e2e/readiness.spec.ts) and [accounts](tests/e2e/accounts.spec.ts) against the built frontend. |
@@ -146,7 +167,7 @@ If a later build cannot connect, repeat step 1. Keep applied migration files unc
 
 The local project notes include `STATUS.md` for progress, `LEARNING.md` for walkthroughs and `INTERVIEW.md` for practice. The original Stitch prototypes live separately under `.stitch/`.
 
-Next, M3 starts with venue, event, show and inventory data. Load testing comes later in `tests/load/`.
+Next, M3B covers organizer and administrator screens, submission and moderation. Public discovery follows in M3C.
 
 ## Check the local setup on macOS
 

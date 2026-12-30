@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 
+import com.reservex.http.ApiFailure;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
@@ -23,7 +24,7 @@ class LoginLimits {
     private void count(String key, int limit, Instant now) {
         Window window = windows.getOrDefault(key, new Window(now.plusSeconds(60), 0));
         if (window.attempts() >= limit || windows.size() >= 4096) {
-            throw new AccountFailure(HttpStatus.TOO_MANY_REQUESTS, "LOGIN_LIMIT",
+            throw new ApiFailure(HttpStatus.TOO_MANY_REQUESTS, "LOGIN_LIMIT",
                     "Too many attempts. Wait one minute and try again.");
         }
         windows.put(key, new Window(window.until(), window.attempts() + 1));
