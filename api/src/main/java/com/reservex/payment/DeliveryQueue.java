@@ -4,6 +4,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import com.reservex.db.ShortTransactions;
+import com.reservex.monitoring.BookingMetrics;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
@@ -14,8 +15,10 @@ class DeliveryQueue {
 
     private final JdbcTemplate db;
     private final ShortTransactions transactions;
+    private final BookingMetrics metrics;
 
-    DeliveryQueue(JdbcTemplate db, ShortTransactions transactions) {
+    DeliveryQueue(JdbcTemplate db, ShortTransactions transactions, BookingMetrics metrics) {
+        this.metrics = metrics;
         this.db = db;
         this.transactions = transactions;
     }
@@ -70,7 +73,8 @@ class DeliveryQueue {
     // Older dispatches could be marked DONE before the notification arrived. Reopen only unresolved
     // operations. Leave live leases, failed-work backoff and manual-review rows alone.
     void reconcile(boolean startup) {
-        transactions.run("DELIVERY_BUSY", () -> db.update("""
+        transactions.run("DELIVERY_BUSY", () -> {
+            int reopened = db.update("""
                 WITH missed AS (
                     SELECT e.id FROM payments p
                     JOIN outbox_events e ON e.dedupe_key = 'PAYMENT_REQUESTED/' || p.id
@@ -86,7 +90,10 @@ class DeliveryQueue {
                 UPDATE outbox_events e SET status = 'READY', available_at = clock_timestamp(),
                     processed_at = NULL, updated_at = clock_timestamp()
                 FROM missed WHERE e.id = missed.id
-                """, startup, startup));
+                """, startup, startup);
+            metrics.reconciled(reopened);
+            return reopened;
+        });
     }
 
     void notifyOwner(Claim claim) {

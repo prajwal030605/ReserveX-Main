@@ -25,7 +25,8 @@ import tools.jackson.databind.ObjectMapper;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = "server.servlet.session.cookie.name=RESERVEX_DEMO_SESSION")
 @ActiveProfiles("test")
 class AccountHttpTests {
     private static final String ORIGIN = "http://127.0.0.1:5173";
@@ -195,6 +196,7 @@ class AccountHttpTests {
         String anonymous = cookie;
         var login = send(LOGIN, credentials(), 200);
         String authenticated = cookie;
+        assertTrue(authenticated.startsWith("RESERVEX_DEMO_SESSION="));
         assertFalse(anonymous.equals(authenticated));
         String attrs = login.headers().firstValue("Set-Cookie").orElseThrow().toLowerCase(Locale.ROOT);
         assertTrue(attrs.contains("httponly") && attrs.contains("samesite=lax") && !attrs.contains("domain="));
@@ -204,7 +206,11 @@ class AccountHttpTests {
         error(LOGOUT, Map.of(), 403, "INVALID_CSRF");
         csrf();
         send("/me", null, 200);
-        send(LOGOUT, Map.of(), 204);
+        var cleared = send(LOGOUT, Map.of(), 204).headers().allValues("Set-Cookie");
+        // Tomcat may use an expiry date in the past instead of an explicit zero lifetime.
+        assertTrue(cleared.stream().anyMatch(c -> c.startsWith("RESERVEX_DEMO_SESSION=")
+                && (c.contains("Max-Age=0") || c.contains(" 1970 "))));
+        assertFalse(cleared.stream().anyMatch(c -> c.startsWith("JSESSIONID=")));
         cookie = authenticated;
         error("/me", null, 401, "SIGN_IN_REQUIRED");
         error(LOGIN, credentials(), 403, "INVALID_CSRF");

@@ -1,0 +1,120 @@
+name: ReserveX checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    env:
+      COMPOSE_PROJECT_NAME: reservex-ci-${{ github.run_id }}-${{ github.run_attempt }}
+      COMPOSE_FILE: infra/compose.yaml
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Build TypeScript and Vite from the lockfile
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
+      - name: Check the demo configuration and test the load scripts offline
+        run: |
+          bash -n scripts/demo.sh
+          sh -n infra/demo/init.sh
+          node --check tests/demo/monitoring.mjs
+          docker compose -f infra/demo/compose.yaml --profile monitoring config --quiet
+          python3 -B -m unittest discover -s tests/load
+
+      - name: Start disposable PostgreSQL and create separate migration and runtime roles
+        run: |
+          umask 077
+          mkdir "$HOME/.reservex" "$HOME/.reservex/db"
+          for file in postgres-admin-password db/spring.datasource.password db/spring.flyway.password db/reservex.tickets.signing-key; do
+            value=$(openssl rand -hex 32)
+            echo "::add-mask::$value"
+            printf '%s' "$value" > "$HOME/.reservex/$file"
+          done
+          export POSTGRES_PASSWORD RESERVEX_APP_PASSWORD RESERVEX_MIGRATION_PASSWORD
+          POSTGRES_PASSWORD=$(cat "$HOME/.reservex/postgres-admin-password")
+          RESERVEX_APP_PASSWORD=$(cat "$HOME/.reservex/db/spring.datasource.password")
+          RESERVEX_MIGRATION_PASSWORD=$(cat "$HOME/.reservex/db/spring.flyway.password")
+          docker compose up -d --wait --wait-timeout 90 postgres
+          docker compose exec -T -e RESERVEX_APP_PASSWORD -e RESERVEX_MIGRATION_PASSWORD postgres \
+            psql -X -v ON_ERROR_STOP=1 -U postgres -d reservex < infra/bootstrap.sql
+
+      - name: Verify Java and apply Flyway migrations to a fresh test database
+        working-directory: api
+        run: ./mvnw -B -ntp clean verify
+
+      - name: Check every migration against Flyway history
+        run: |
+          export POSTGRES_PASSWORD
+          POSTGRES_PASSWORD=$(cat "$HOME/.reservex/postgres-admin-password")
+          find api/src/main/resources/db/migration -name 'V*.sql' -printf '%f\n' | sort > "$RUNNER_TEMP/expected"
+          docker compose exec -T postgres psql -X -qAt -v ON_ERROR_STOP=1 -U postgres -d reservex_test \
+            -c "SELECT script FROM reservex.flyway_schema_history WHERE type = 'SQL' AND success" \
+            | sort > "$RUNNER_TEMP/applied"
+          test -s "$RUNNER_TEMP/expected"
+          diff -u "$RUNNER_TEMP/expected" "$RUNNER_TEMP/applied"
+
+      - name: Run PostgreSQL integration tests
+        working-directory: api
+        # The 100-buyer burst and k6 trials run only on the local machine.
+        run: ./mvnw -B -ntp '-Dtest=*IT,!ReservationIT#t02DistinctAuthenticatedCustomersContendForOneSeat' test
+
+      - name: Install Chromium and Linux dependencies
+        run: node_modules/.bin/playwright install --with-deps --only-shell chromium
+
+      - name: Test the built frontend against a fresh demo catalog
+        run: |
+          export RESERVEX_DEMO_PASSWORD
+          RESERVEX_DEMO_PASSWORD=$(openssl rand -hex 24)
+          echo "::add-mask::$RESERVEX_DEMO_PASSWORD"
+          java -jar api/target/reservex-api-0.0.1-SNAPSHOT.jar --spring.profiles.active=local &
+          api_pid=$!
+          trap 'kill "$api_pid" 2>/dev/null || true' EXIT
+          for attempt in {1..60}; do
+            kill -0 "$api_pid"
+            if curl -fs --max-time 3 'http://127.0.0.1:8080/api/v1/events?city=Delhi' \
+                | jq -e '.items | length == 5' >/dev/null; then
+              node_modules/.bin/playwright test --config tests/e2e/playwright.config.ts --forbid-only
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "The demo catalog did not become ready." >&2
+          exit 1
+
+      - name: Remove the job's PostgreSQL volume
+        if: always()
+        run: |
+          if [[ -s "$HOME/.reservex/postgres-admin-password" ]]; then
+            export POSTGRES_PASSWORD
+            POSTGRES_PASSWORD=$(cat "$HOME/.reservex/postgres-admin-password")
+            docker compose down --volumes
+          fi

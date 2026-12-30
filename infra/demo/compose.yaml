@@ -1,0 +1,57 @@
+# Use scripts/demo.sh to populate stopped containers without host bind mounts.
+services:
+  postgres:
+    image: postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    environment:
+      POSTGRES_DB: reservex
+      POSTGRES_PASSWORD_FILE: /tmp/bootstrap/admin
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "reservex"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  api:
+    image: eclipse-temurin:21-jre-noble@sha256:24993b031606539deb2743c4623a63285995177fcabbf8f99378a241dddab5f7
+    user: "10001:10001"
+    command: ["java", "-Xmx320m", "-Duser.home=/home/demo", "-jar", "/app.jar"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: ${DEMO_PROFILES:-local}
+      SERVER_ADDRESS: 0.0.0.0
+      # Cookies on 127.0.0.1 are shared across ports. Leave the development login alone.
+      SERVER_SERVLET_SESSION_COOKIE_NAME: RESERVEX_DEMO_SESSION
+      RESERVEX_ALLOWED_ORIGINS: http://127.0.0.1:4180
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/reservex?currentSchema=reservex
+
+  web:
+    image: nginx:1.30-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
+    depends_on: [api]
+    ports: ["127.0.0.1:4180:80"]
+
+  prometheus:
+    image: prom/prometheus:v3.10.0@sha256:4a61322ac1103a0e3aea2a61ef1718422a48fa046441f299d71e660a3bc71ae9
+    profiles: [monitoring]
+    network_mode: service:api
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=1h
+      - --storage.tsdb.retention.size=32MB
+
+  grafana:
+    image: grafana/grafana:12.4.2@sha256:83749231c3835e390a3144e5e940203e42b9589761f20ef3169c716e734ad505
+    profiles: [monitoring]
+    depends_on: [prometheus]
+    ports: ["127.0.0.1:3300:3000"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /tmp/grafana.pass
+      GF_AUTH_LOGIN_COOKIE_NAME: reservex_grafana_session
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"

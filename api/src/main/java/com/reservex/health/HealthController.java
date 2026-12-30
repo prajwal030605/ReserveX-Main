@@ -1,8 +1,9 @@
 package com.reservex.health;
 
 import java.util.Map;
-import java.util.UUID;
 
+import com.reservex.http.RequestMetrics;
+import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
@@ -27,14 +28,14 @@ class HealthController {
     }
 
     @GetMapping("/api/v1/health")
-    ResponseEntity<?> readiness() {
+    ResponseEntity<?> readiness(HttpServletResponse response) {
         try {
             jdbc.queryForObject("SELECT 1", Integer.class);
             return ResponseEntity.ok()
                     .cacheControl(CacheControl.noStore())
                     .body(Map.of("status", "UP", "database", "UP"));
         } catch (DataAccessException failure) {
-            UUID requestId = UUID.randomUUID();
+            var requestId = RequestMetrics.requestId(response);
             log.warn("Database readiness failed requestId={} cause={}",
                     requestId, failure.getClass().getSimpleName());
 

@@ -54,6 +54,25 @@ class ReserveXApplicationTests {
     }
 
     @Test
+    void normalApiHasNoManagementEndpoints() {
+        for (var path : new String[]{"/actuator", "/actuator/health", "/actuator/env", "/actuator/prometheus"}) {
+            client.get().uri(path).exchange().expectStatus().isNotFound();
+        }
+    }
+
+    @Test
+    void errorsUseTheServerGeneratedRequestId() {
+        var response = client.get().uri("/api/v1/me").header("X-Request-Id", "user-controlled")
+                .exchange().expectStatus().isUnauthorized()
+                .expectHeader().exists("X-Request-Id")
+                .expectBody().returnResult();
+        var id = response.getResponseHeaders().getFirst("X-Request-Id");
+        org.junit.jupiter.api.Assertions.assertEquals(id, java.util.UUID.fromString(id).toString());
+        org.junit.jupiter.api.Assertions.assertTrue(new String(response.getResponseBody(),
+                java.nio.charset.StandardCharsets.UTF_8).contains("\"requestId\":\"" + id + "\""));
+    }
+
+    @Test
     void returnsNotFoundForAnUnknownRoute() {
         client.get().uri("/__test/missing").exchange()
                 .expectStatus().isNotFound();

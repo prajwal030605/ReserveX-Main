@@ -2,7 +2,7 @@
 
 ReserveX is an event booking project about a race between two buyers. Both can select A6. When they ask to hold it, only one should get the seat. If the other buyer requested A6 and A7 together, that buyer should get neither seat and a clear way to try again.
 
-**Current stage · M7 complete** — Customers can [find a show](#find-an-event-without-signing-in), [watch seats change live](#try-the-two-browser-demo), [buy and print tickets](#buy-and-check-in) and [cancel a whole booking](#cancel-a-booking). Organizers can admit each seat once, [check sales](#read-a-show-report) and export attendees. Admins can [trace orders and recover failed jobs](#run-operations). Payments and refunds run in a local simulator.
+**Current stage · M8A · Local demo and CI** — Customers can [find a show](#find-an-event-without-signing-in), [watch seats change live](#try-the-two-browser-demo), [buy and print tickets](#buy-and-check-in) and [cancel a whole booking](#cancel-a-booking). Organizers can admit each seat once, [check sales](#read-a-show-report) and export attendees. Admins can [trace orders and recover failed jobs](#run-operations). Payments and refunds run in a local simulator.
 
 [Live seat map](docs/screenshots/live-seats-desktop.png) · [A5 held and A6 still selected on a phone](docs/screenshots/live-seats-phone.png) · [How recovery works](docs/verification/m7b.md)
 
@@ -24,7 +24,19 @@ ReserveX is an event booking project about a race between two buyers. Both can s
 
 [Sign in](docs/screenshots/sign-in-desktop.png) · [Registration](docs/screenshots/register-phone.png) · [Workspace switcher](docs/screenshots/workspaces-phone.png) · [Database outage](docs/screenshots/database-outage-phone.png)
 
-To try it, [start the backend](#run-the-backend) with the [optional local demo](#optional-staff-demo) for example listings. Then [start the web app](#run-the-web-app) in another terminal. Use fictional details and a disposable password. No cloud account is required.
+### Try a clean demo
+
+From the Git root, use JDK 21, Node.js 24.22.1 with npm, Git, curl, OpenSSL and Docker Compose. On the tested Apple Silicon setup, [start ReserveX’s dedicated Colima VM](#1-start-postgresql) with `scripts/toolchain.sh start`. Then run one command.
+
+```sh
+./scripts/demo.sh --monitor
+```
+
+Open [ReserveX](http://127.0.0.1:4180/) and sign in as `customer.one@demo.reservex.test`. Use the private password file named in the terminal. [Grafana](http://127.0.0.1:3300/d/reservex-local/) uses `admin` and a separate password file. For just the app, omit `--monitor`. **Ctrl+C discards this demo**, including the database and credentials.
+
+[See the dashboard](docs/screenshots/local-monitoring.png) · [Startup and test results](docs/verification/m8a.md) · [T01–T16 audit](docs/verification/m8a-acceptance.md) · [GitHub checks](https://github.com/prajwal030605/ReserveX-Main/actions/workflows/ci.yml)
+
+For development with persistent data, [start the backend](#run-the-backend) with the [optional local demo](#optional-staff-demo) for example listings. Then [start the web app](#run-the-web-app).
 
 ## Run the backend
 
@@ -53,7 +65,7 @@ JAVA_HOME="$(/usr/libexec/java_home -F -v 21)" ./mvnw clean verify
 
 If your terminal already uses JDK 21, the two commands inside `api/` are `./mvnw clean verify` and `java -jar target/reservex-api-0.0.1-SNAPSHOT.jar`.
 
-Check for 149 tests with zero failures, errors or skips and `BUILD SUCCESS`. These Java tests use `reservex_test`. Schema checks roll back. HTTP and concurrency tests remove their own committed fixtures. The JAR uses `reservex`. The [92 reservation, payment, entry, refund, reporting, operations and live seat integration tests](#run-the-reservation-integration-tests) run separately with Compose stopped.
+Check for 155 tests with zero failures, errors or skips and `BUILD SUCCESS`. These Java tests use `reservex_test`. Schema checks roll back. HTTP and concurrency tests remove their own committed fixtures. The JAR uses `reservex`. The [92 reservation, payment, entry, refund, reporting, operations and live seat integration tests](#run-the-reservation-integration-tests) run separately with Compose stopped.
 
 Flyway runs [V1 · identity](api/src/main/resources/db/migration/V1__users_and_roles.sql), [V2 · venues and catalog](api/src/main/resources/db/migration/V2__venues_and_catalog.sql), [V3 · shows and inventory](api/src/main/resources/db/migration/V3__shows_and_inventory.sql), [V4 · orders and allocations](api/src/main/resources/db/migration/V4__orders_and_allocations.sql), [V5 · retries, queued work, notices and audit](api/src/main/resources/db/migration/V5__idempotency_outbox_notifications_and_audit.sql), [V6 · payments, simulator, refunds and tickets](api/src/main/resources/db/migration/V6__payments_simulator_refunds_and_tickets.sql), [V6.1 · decision time permissions](api/src/main/resources/db/migration/V6_1__booking_decision_timestamps.sql) and [V7 · reporting indexes](api/src/main/resources/db/migration/V7__show_reporting_indexes.sql) in order. It skips versions already installed.
 

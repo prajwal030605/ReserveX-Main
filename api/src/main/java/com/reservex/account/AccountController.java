@@ -12,6 +12,7 @@ import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AccountStatusException;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -49,9 +50,12 @@ class AccountController {
     private final SessionAuthenticationStrategy onLogin;
     private final HttpSessionSecurityContextRepository contexts;
     private final LoginLimits limits;
+    private final CookieClearingLogoutHandler clearSession;
 
     AccountController(Accounts accounts, PasswordEncoder encoder, AuthenticationManager authentication,
-            SessionAuthenticationStrategy onLogin, HttpSessionSecurityContextRepository contexts, LoginLimits limits) {
+            SessionAuthenticationStrategy onLogin, HttpSessionSecurityContextRepository contexts, LoginLimits limits,
+            @Value("${server.servlet.session.cookie.name:JSESSIONID}") String sessionCookie) {
+        this.clearSession = new CookieClearingLogoutHandler(sessionCookie);
         this.accounts = accounts;
         this.encoder = encoder;
         this.authentication = authentication;
@@ -125,6 +129,6 @@ class AccountController {
     private void endSession(HttpServletRequest request, HttpServletResponse response) {
         var auth = SecurityContextHolder.getContext().getAuthentication();
         new SecurityContextLogoutHandler().logout(request, response, auth);
-        new CookieClearingLogoutHandler("JSESSIONID").logout(request, response, auth);
+        clearSession.logout(request, response, auth);
     }
 }

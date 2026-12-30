@@ -70,7 +70,7 @@ public class ApiErrors {
 
     private void send(HttpServletResponse response, HttpStatus status, String code, String detail,
             List<UUID> conflicts) throws IOException {
-        var problem = new Problem(status.value(), status.getReasonPhrase(), code, detail, UUID.randomUUID(), conflicts);
+        var problem = new Problem(status.value(), status.getReasonPhrase(), code, detail, RequestMetrics.requestId(response), conflicts);
         log.info("api requestId={} status={} code={}", problem.requestId(), status.value(), code);
         response.setStatus(status.value());
         response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);

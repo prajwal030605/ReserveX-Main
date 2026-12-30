@@ -3,6 +3,7 @@ package com.reservex.payment;
 import java.util.UUID;
 
 import com.reservex.http.ApiFailure;
+import com.reservex.monitoring.BookingMetrics;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -41,8 +42,10 @@ class RecoveryQueue {
             """;
 
     private final JdbcTemplate db;
+    private final BookingMetrics metrics;
 
-    RecoveryQueue(JdbcTemplate db) {
+    RecoveryQueue(JdbcTemplate db, BookingMetrics metrics) {
+        this.metrics = metrics;
         this.db = db;
     }
 
@@ -51,6 +54,7 @@ class RecoveryQueue {
         db.queryForList("SELECT id FROM payments WHERE id=? FOR UPDATE", UUID.class, payment);
         requireEligible(payment, false);
         reopen("PAYMENT_REQUESTED", payment);
+        metrics.reconciled(1);
     }
 
     void retry(UUID refund) {

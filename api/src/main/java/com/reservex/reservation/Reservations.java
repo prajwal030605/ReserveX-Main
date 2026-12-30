@@ -8,6 +8,7 @@ import java.util.UUID;
 import com.reservex.db.ShortTransactions;
 import com.reservex.http.ApiFailure;
 import com.reservex.live.SeatChanges;
+import com.reservex.monitoring.BookingMetrics;
 import com.reservex.reservation.HoldRequests.Result;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
@@ -36,9 +37,11 @@ class Reservations {
     private final ShortTransactions transactions;
     private final HoldRequests requests;
     private final SeatChanges changes;
+    private final BookingMetrics metrics;
 
     Reservations(JdbcTemplate db, NamedParameterJdbcTemplate named, ShortTransactions transactions,
-            HoldRequests requests, SeatChanges changes) {
+            HoldRequests requests, SeatChanges changes, BookingMetrics metrics) {
+        this.metrics = metrics;
         this.db = db;
         this.changes = changes;
         this.named = named;
@@ -83,13 +86,13 @@ class Reservations {
         }
 
         // The SQL order is shared by every buyer and release, regardless of click order.
-        var offers = named.query("""
+        var offers = metrics.timeSeatLock(() -> named.query("""
                 SELECT ss.id, ss.price_paise, s.label, sec.name, ss.blocked
                 FROM show_seats ss JOIN seats s ON s.id = ss.seat_id JOIN sections sec ON sec.id = s.section_id
                 WHERE ss.show_id = :show AND ss.id IN (:ids)
                 ORDER BY ss.id FOR UPDATE OF ss
                 """, Map.of("show", show, "ids", ids), (rs, n) -> new Offer(rs.getObject(1, UUID.class),
-                rs.getLong(2), rs.getString(3), rs.getString(4), rs.getBoolean(5)));
+                rs.getLong(2), rs.getString(3), rs.getString(4), rs.getBoolean(5))));
         if (offers.size() != ids.size() || offers.stream().anyMatch(s -> s.blocked() || s.price() <= 0)) {
             throw new ApiFailure(HttpStatus.UNPROCESSABLE_CONTENT, "INVALID_SEATS",
                     "Choose unblocked seats from this performance.");
@@ -110,6 +113,7 @@ class Reservations {
             var elapsed = occupants.stream().filter(o -> o.status().equals("HELD") && !now.before(o.expires()))
                     .map(Occupant::order).distinct().toList();
             if (!elapsed.isEmpty()) throw new ElapsedHolds(elapsed);
+            metrics.conflict();
             return Result.conflict("SEAT_CONFLICT", "Some seats were taken. Choose replacements.",
                     occupants.stream().map(Occupant::seat).toList());
         }
@@ -140,6 +144,7 @@ class Reservations {
             throw new ApiFailure(HttpStatus.CONFLICT, "SEAT_CONFLICT", "Refresh the seating plan and choose again.");
         }
         enqueue(id, "HOLD_CREATED", now);
+        metrics.won();
         var seatIds = offers.stream().map(Offer::id).toList();
         changes.seats(show, seatIds);
         return Result.accepted(new Hold(id, show, "HELD", seatIds,
@@ -202,6 +207,7 @@ class Reservations {
                 WHERE id = ?
                 """, expired ? "EXPIRED" : "RELEASED", now, expired ? "DEADLINE" : "CUSTOMER", now, id);
         enqueue(id, expired ? "HOLD_EXPIRED" : "HOLD_RELEASED", now);
+        if (expired) metrics.expired();
         changes.seats(show, seats);
         return expired;
     }

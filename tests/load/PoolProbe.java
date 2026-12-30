@@ -56,6 +56,8 @@ public final class PoolProbe implements IMetricsTracker {
         }
         String url = "jdbc:postgresql://127.0.0.1:15432/" + args[0] + "?currentSchema=reservex";
         try (var app = SpringApplication.run(ReserveXApplication.class,
+                // Hikari accepts one tracker. This isolated runner measures each trial itself.
+                "--spring.autoconfigure.exclude=org.springframework.boot.jdbc.autoconfigure.metrics.DataSourcePoolMetricsAutoConfiguration",
                 "--server.address=127.0.0.1", "--server.port=8081", "--spring.profiles.active=local",
                 "--reservex.allowed-origins=http://127.0.0.1:8081", "--spring.datasource.url=" + url)) {
             var pool = app.getBean(HikariDataSource.class);

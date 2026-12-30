@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.UUID;
 
 import com.reservex.live.SeatChanges;
+import com.reservex.monitoring.BookingMetrics;
 import com.reservex.ticket.TicketIssuer;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -18,8 +19,10 @@ class BookingSettlement {
     private final JdbcTemplate db;
     private final TicketIssuer tickets;
     private final SeatChanges changes;
+    private final BookingMetrics metrics;
 
-    BookingSettlement(JdbcTemplate db, TicketIssuer tickets, SeatChanges changes) {
+    BookingSettlement(JdbcTemplate db, TicketIssuer tickets, SeatChanges changes, BookingMetrics metrics) {
+        this.metrics = metrics;
         this.db = db;
         this.changes = changes;
         this.tickets = tickets;
@@ -74,6 +77,7 @@ class BookingSettlement {
                 UPDATE order_seats SET released_at = ?, updated_at = ? WHERE order_id = ? AND released_at IS NULL
                 """, decision.at(), decision.at(), group.order());
         enqueue("HOLD_" + decision.disposition(), group.order(), decision.at());
+        if ("EXPIRED".equals(decision.disposition())) metrics.expired();
         return new Decision("REFUND_DUE", decision.at());
     }
 

@@ -15,8 +15,10 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.TestPropertySource;
 import tools.jackson.databind.JsonNode;
 
@@ -148,7 +150,10 @@ class ReservationIT extends HoldHttpFixture {
     }
 
     @Test
-    void repeatedRequestNeverChangesThePriceDeadlineOrOwnership() throws Exception {
+    void repeatedRequestNeverChangesThePriceDeadlineOrOwnership(@Autowired MeterRegistry meters) throws Exception {
+        var wins = meters.get("reservex.holds.won").counter();
+        var conflicts = meters.get("reservex.seat.conflicts").counter();
+        double initialWins = wins.count(), initialConflicts = conflicts.count();
         var user = buyer();
         var a5 = seat("A5");
         var a6 = seat("A6");
@@ -164,8 +169,14 @@ class ReservationIT extends HoldHttpFixture {
         assertEquals(1, active.get("items").size());
         assertEquals(original.get("orderId"), active.at("/items/0/orderId"));
 
+        var other = buyer();
+        for (int attempt = 0; attempt < 2; attempt++) {
+            assertEquals("SEAT_CONFLICT", hold(other, "taken", a5).expect(409).get("code").asString());
+        }
+        assertEquals(initialConflicts + 1, conflicts.count());
         send(user, "DELETE", link, null, null).expect(204);
         assertEquals(original, hold(user, "same", a6, a5).expect(201));
+        assertEquals(initialWins + 1, wins.count());
         assertEquals("RELEASED", send(user, "GET", link, null, null).expect(200).get("status").asString());
         assertEquals(0, send(user, "GET", "/me/holds", null, null).expect(200).get("items").size());
         assertEquals(1, orders());
