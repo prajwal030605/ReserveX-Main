@@ -1,0 +1,26 @@
+meta {
+  name: Verify the payment and booking
+  type: http
+  seq: 19
+}
+
+get {
+  url: {{baseUrl}}/api/v1/bookings/{{heldOrder}}
+  body: none
+  auth: none
+}
+
+script:pre-request {
+  if (!bru.getVar("heldOrder")) bru.runner.skipRequest();
+}
+
+tests {
+  test("The owner sees the booking and payment without admission credentials", () => {
+    expect(res.status).to.equal(200);
+    expect(res.body.bookingRef).to.match(/^RX-/);
+    expect(res.body.paymentStatus).to.equal("SUCCEEDED");
+    expect(res.body.totalPaise).to.equal(Number(bru.getVar("total")));
+    expect(res.body.refundStatus).to.equal(null);
+    expect(res.body).not.to.have.property("credential");
+  });
+}

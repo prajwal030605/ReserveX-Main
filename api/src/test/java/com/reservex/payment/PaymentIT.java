@@ -295,6 +295,9 @@ class PaymentIT extends HoldHttpFixture {
         }
         var changed = new SimulatorLedger.Command(key, "CHARGE", ref, 501, "INR", time);
         assertThrows(IllegalArgumentException.class, () -> ledger.submit(changed, Scenario.SUCCESS));
+        var differentKey = new SimulatorLedger.Command("charge/" + UUID.randomUUID(), "CHARGE", ref, 500, "INR", time);
+        assertThrows(IllegalArgumentException.class, () -> ledger.submit(differentKey, Scenario.SUCCESS));
+        assertTrue(ledger.find(differentKey.key()).isEmpty());
         assertEquals(500, ledger.lookup(key).amount());
     }
 

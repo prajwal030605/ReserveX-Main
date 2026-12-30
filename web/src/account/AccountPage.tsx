@@ -127,7 +127,10 @@ function Account({ workspace }: { workspace: string | null }) {
           )
         })}
       </ul>
-      {profile.roles.includes('CUSTOMER') && <CurrentHolds />}
+      {profile.roles.includes('CUSTOMER') && <>
+        <Link className="nav-link" to="/bookings">My bookings <ArrowRight aria-hidden size={18} /></Link>
+        <CurrentHolds />
+      </>}
       {logoutError && <p role="alert" className="notice text-error"><CircleAlert aria-hidden="true" />{logoutError}</p>}
       <button type="button" className="nav-link mt-2" onClick={signOut} disabled={busy}>
         <LogOut size={18} aria-hidden="true" />{busy ? 'Signing out…' : 'Sign out'}

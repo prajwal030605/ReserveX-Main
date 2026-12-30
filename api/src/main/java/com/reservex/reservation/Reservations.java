@@ -137,7 +137,7 @@ class Reservations {
         }
         enqueue(id, "HOLD_CREATED", now);
         return Result.accepted(new Hold(id, show, "HELD", offers.stream().map(Offer::id).toList(),
-                offers.stream().map(Offer::label).toList(), total, "INR", now.toInstant(), deadline.toInstant()));
+                offers.stream().map(Offer::label).toList(), total, "INR", now.toInstant(), deadline.toInstant(), false));
     }
 
     private static Result alreadyHeld() {

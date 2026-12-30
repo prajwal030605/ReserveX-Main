@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router'
 import { CheckCircle2, Clock3 } from 'lucide-react'
 import { authLink } from '../account/destination'
+import { receipt as bookingReceipt } from '../booking/api'
 import { price, when } from '../catalog'
 import { localTime } from '../discovery/catalog'
 import { code, inventory, readHold, release, seatPath, validId, type Hold } from './api'
@@ -16,7 +17,7 @@ export function Checkout() {
   </main>
 }
 
-type Reading = Awaited<ReturnType<typeof readHold>>
+type Reading = { started: number, hold: Pick<Hold, 'expiresAt' | 'serverNow' | 'status'> }
 
 // Only elapsed time comes from the device. The database fixes the start and end of the remaining interval.
 function remaining({ hold, started }: Reading) {
@@ -24,7 +25,7 @@ function remaining({ hold, started }: Reading) {
   return Math.max(0, Math.ceil(ms / 1000))
 }
 
-function useDeadline(data?: Reading) {
+export function useDeadline(data?: Reading) {
   const [seconds, setSeconds] = useState<number>()
   const [announcement, setAnnouncement] = useState('')
   const announced = useRef(new Set<number>())
@@ -50,8 +51,22 @@ function useDeadline(data?: Reading) {
   return { seconds, announcement }
 }
 
+async function checkout(id: string) {
+  try {
+    return await readHold(id)
+  } catch (failure) {
+    if (code(failure) !== 'HOLD_EXPIRED') throw failure
+    // A 410 ends seat ownership. The payment may still be pending or due a refund.
+    const { hold } = await bookingReceipt(id)
+    if (hold.paymentStatus === 'PENDING' || hold.refundStatus) return { reviewPayment: true }
+    throw failure
+  }
+}
+
 function Receipt({ id }: { id: string }) {
-  const { data, error, loading, slow, refresh } = useSnapshot(id, readHold)
+  const snapshot = useSnapshot(id, checkout)
+  const { error, loading, slow, refresh } = snapshot
+  const data = snapshot.data && 'hold' in snapshot.data ? snapshot.data : undefined
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState('')
   const [closed, setClosed] = useState('')
@@ -82,6 +97,10 @@ function Receipt({ id }: { id: string }) {
     return <Unavailable title="Hold unavailable" />
   }
   const released = closed === 'RELEASED' || hold?.status === 'RELEASED'
+  if (hold?.status === 'CONFIRMED') return <Navigate replace to={'/bookings/' + id + '/confirmed'} />
+  if (hold?.paymentPending || (snapshot.data && 'reviewPayment' in snapshot.data)) {
+    return <Navigate replace to={'/checkout/' + id + '/pay'} />
+  }
   const expired = !released && (error === 'HOLD_EXPIRED' || closed === 'EXPIRED' || seconds === 0)
   if (!hold && !expired) return loading ? <Waiting slow={slow} /> : <Stale error={error} refresh={refresh} />
   if (hold && !released && hold.status !== 'HELD') return <Unavailable title="This order is no longer a hold" />
@@ -96,6 +115,8 @@ function Receipt({ id }: { id: string }) {
     {ended ? <Link className="primary-action" to={hold ? seatPath(hold.showId) : '/events'}>Choose seats again</Link> : <>
       <p>Demo checkout · No payment will be taken.</p>
       {failure && <p role="alert">{failure}</p>}
+      {!busy && !loading && !error && !!seconds &&
+        <Link className="primary-action" to={'/checkout/' + id + '/pay'}>Continue to payment</Link>}
       <button className="guide-outline" onClick={giveUp} disabled={busy || !!error || loading || !seconds}>
         {busy ? 'Releasing…' : 'Release seats'}
       </button>

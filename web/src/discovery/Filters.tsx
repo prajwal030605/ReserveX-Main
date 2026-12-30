@@ -1,5 +1,5 @@
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
-import { ChevronDown, MapPin, Search, SlidersHorizontal, Tickets, UserRound, X } from 'lucide-react'
+import { ChevronDown, MapPin, Search, SlidersHorizontal, TicketCheck, Tickets, UserRound, X } from 'lucide-react'
 import { Link, useNavigate } from 'react-router'
 import { categories, category, paise, price } from '../catalog'
 import { eventsUrl, useFilters } from './catalog'
@@ -26,6 +26,7 @@ export function SearchHeader({ brand }: { brand: ReactNode }) {
           defaultValue={query} placeholder="Search events or venues" />
       </form>
       <Link className="browse-link" to="/events"><Tickets aria-hidden /> All events</Link>
+      <Link className="browse-link" to="/bookings"><TicketCheck aria-hidden /> My bookings</Link>
       <Link className="guide-outline account-link" to="/account" aria-label="My account">
         <UserRound aria-hidden /><span>My account</span>
       </Link>

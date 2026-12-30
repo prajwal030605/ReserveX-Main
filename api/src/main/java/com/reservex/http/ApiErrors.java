@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import tools.jackson.databind.ObjectMapper;
 
 @RestControllerAdvice(basePackages = {"com.reservex.account", "com.reservex.catalog",
-        "com.reservex.reservation", "com.reservex.payment"})
+        "com.reservex.reservation", "com.reservex.payment", "com.reservex.ticket"})
 public class ApiErrors {
     private static final Logger log = LoggerFactory.getLogger(ApiErrors.class);
     private final ObjectMapper json;
@@ -55,6 +55,10 @@ public class ApiErrors {
                 || request.getRequestURI().equals("/api/v1/me/holds");
         String code = catalog ? "CATALOG_UNAVAILABLE" : "ACCOUNT_SERVICE_UNAVAILABLE";
         if (request.getRequestURI().startsWith("/api/v1/payments")) code = "PAYMENTS_UNAVAILABLE";
+        if (request.getRequestURI().startsWith("/api/v1/bookings")
+                || request.getRequestURI().startsWith("/api/v1/tickets")
+                || request.getRequestURI().endsWith("/entry")
+                || request.getRequestURI().endsWith("/check-ins")) code = "TICKETS_UNAVAILABLE";
         send(response, HttpStatus.SERVICE_UNAVAILABLE, reservations ? "RESERVATIONS_UNAVAILABLE" : code,
                 "Service temporarily unavailable. Try again soon.");
     }

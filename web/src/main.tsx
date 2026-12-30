@@ -3,6 +3,9 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { Header } from './Header'
 import { SeatsPage } from './reservation/SeatsPage'
 import { Checkout } from './reservation/Checkout'
+import { Payment } from './booking/Payment'
+import { History, BookingDetail, Tickets } from './booking/Bookings'
+import { Scanner } from './staff/Scanner'
 import { AccountPage } from './account/AccountPage'
 import { AuthPage } from './account/AuthPage'
 import { StatusPage } from './status/StatusPage'
@@ -16,6 +19,7 @@ import './styles.css'
 import './staff/staff.css'
 import './discovery/discovery.css'
 import './reservation/reservation.css'
+import './booking/booking.css'
 
 createRoot(document.getElementById('root')!).render(
   <BrowserRouter>
@@ -26,6 +30,11 @@ createRoot(document.getElementById('root')!).render(
       <Route path="/events/:id" element={<EventPage />} />
       <Route path="/shows/:id/seats" element={<SeatsPage />} />
       <Route path="/checkout/:id" element={<Checkout />} />
+      <Route path="/checkout/:id/pay" element={<Payment />} />
+      <Route path="/bookings" element={<History />} />
+      <Route path="/bookings/:id" element={<BookingDetail />} />
+      <Route path="/bookings/:id/confirmed" element={<BookingDetail confirmed />} />
+      <Route path="/bookings/:id/tickets" element={<Tickets />} />
       <Route path="/status" element={<><title>System status · ReserveX</title><StatusPage /></>} />
       <Route path="/login" element={<AuthPage key="login" register={false} />} />
       <Route path="/register" element={<AuthPage key="register" register />} />
@@ -35,6 +44,7 @@ createRoot(document.getElementById('root')!).render(
         <Route path="events/new" element={<NewEvent />} />
         <Route path="events/:id" element={<OrganizerDetail />} />
         <Route path="events/:id/shows" element={<Schedule />} />
+        <Route path="shows/:id/scan" element={<Scanner />} />
         <Route path="venues" element={<Venues />} />
       </Route>
       <Route path="/admin" element={<Workspace role="ADMIN" />}>

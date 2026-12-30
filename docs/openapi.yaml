@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: ReserveX local API
-  version: 1.9.0
+  version: 1.10.0
 servers:
   - url: http://127.0.0.1:8080
 paths:
@@ -377,6 +377,158 @@ paths:
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Retry' }
+  /api/v1/bookings:
+    get:
+      operationId: listBookings
+      summary: List owned purchases and payment issues, newest first
+      security: [{ session: [] }]
+      description: Includes confirmed orders and orders with payment activity. PAYMENTS lists attempts without a booking. No credentials are included.
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - name: filter
+          in: query
+          schema: { type: string, enum: [ALL, UPCOMING, PAST, CANCELLED, PAYMENTS], default: ALL }
+      responses:
+        '200':
+          description: Page of owned orders.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BookingHistory' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Retry' }
+  /api/v1/bookings/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ObjectId'
+    get:
+      operationId: getBooking
+      summary: Read an owned order including an unpaid hold or a late refund
+      security: [{ session: [] }]
+      description: Returns the applied payment when present, otherwise the latest attempt. Only a confirmed order with a booking reference is a booking. The original expiry stays fixed.
+      responses:
+        '200':
+          description: Booking and payment status.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Booking' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Retry' }
+  /api/v1/bookings/{id}/tickets:
+    parameters:
+      - $ref: '#/components/parameters/ObjectId'
+    get:
+      operationId: getTickets
+      summary: Read one ticket per seat for a booking owned by this customer
+      security: [{ session: [] }]
+      responses:
+        '200':
+          description: Private tickets. Never log or cache the response.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TicketGroup' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Retry' }
+  /api/v1/tickets/{id}/print:
+    parameters:
+      - $ref: '#/components/parameters/ObjectId'
+    get:
+      operationId: printTicket
+      summary: Open a printable, self-contained page for one valid owned ticket
+      security: [{ session: [] }]
+      responses:
+        '200':
+          description: One printable QR and manual code. Inactive tickets return 409.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            text/html:
+              schema: { type: string }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Retry' }
+  /api/v1/organizer/shows/{id}/entry:
+    parameters:
+      - $ref: '#/components/parameters/ObjectId'
+    get:
+      operationId: entryWindow
+      summary: Read the venue and check-in window for an owned show
+      security: [{ session: [] }]
+      responses:
+        '200':
+          description: Organizer check-in schedule.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Entry' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Retry' }
+  /api/v1/organizer/shows/{id}/check-ins:
+    parameters:
+      - $ref: '#/components/parameters/ObjectId'
+    post:
+      operationId: checkIn
+      summary: Check one credential online for an owned show
+      security: [{ session: [], csrf: [] }]
+      description: |
+        Entry opens one hour before the start and closes at show end. The server decides after locking.
+        A ticket reference is optional and must match. A reference alone never admits.
+        Replay the same key only to resolve a lost response. A replay cannot admit a second person.
+        A fresh key on a used ticket returns 409 ALREADY_USED with the original entry time.
+        Other conflicts include WRONG_SHOW, ENTRY_CLOSED, TICKET_INACTIVE and KEY_REUSED.
+        Unknown and foreign tickets return 404. Limit of 120 attempts per minute per organizer per instance.
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, pattern: '^[A-Za-z0-9._:-]{1,128}$' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [credential]
+              properties:
+                credential: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
+                ticketRef: { type: string, pattern: '^T-[a-f0-9-]{36}$' }
+      responses:
+        '200':
+          description: Original admission result with a replay indicator.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Admission' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Retry' }
         '503': { $ref: '#/components/responses/Retry' }
   /api/v1/organizer/venues:
     get:
@@ -845,6 +997,84 @@ components:
         currency: { type: string, enum: [INR] }
         serverNow: { type: string, format: date-time }
         expiresAt: { type: string, format: date-time }
+        paymentPending: { type: boolean, default: false, description: Resume status checks and suppress a new payment while true. }
+    Booking:
+      type: object
+      additionalProperties: false
+      required: [orderId, showId, title, venueName, city, timezone, startsAt, endsAt, cancelUntil, expiresAt, serverNow, status, showStatus, bookingRef, seatLabels, totalPaise, currency, paymentId, paymentStatus, refundStatus]
+      properties:
+        orderId: { type: string, format: uuid }
+        showId: { type: string, format: uuid }
+        title: { type: string }
+        venueName: { type: string }
+        city: { type: string }
+        timezone: { type: string }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        cancelUntil: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        serverNow: { type: string, format: date-time }
+        status: { type: string, enum: [HELD, EXPIRED, RELEASED, CONFIRMED, CANCELLED] }
+        showStatus: { type: string, enum: [PUBLISHED, CANCELLED, ENDED, DRAFT] }
+        bookingRef: { type: string, nullable: true }
+        seatLabels: { type: array, minItems: 1, maxItems: 6, items: { type: string } }
+        totalPaise: { type: integer, format: int64, minimum: 1 }
+        currency: { type: string, enum: [INR] }
+        paymentId: { type: string, format: uuid, nullable: true }
+        paymentStatus: { type: string, nullable: true, enum: [PENDING, SUCCEEDED, FAILED, null] }
+        refundStatus: { type: string, nullable: true, enum: [QUEUED, PROCESSING, SUCCEEDED, FAILED, null] }
+    BookingHistory:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Booking' } }
+        nextCursor: { type: string, nullable: true }
+    TicketGroup:
+      type: object
+      additionalProperties: false
+      required: [booking, tickets]
+      properties:
+        booking: { $ref: '#/components/schemas/Booking' }
+        tickets: { type: array, minItems: 1, maxItems: 6, items: { $ref: '#/components/schemas/Ticket' } }
+    Ticket:
+      type: object
+      additionalProperties: false
+      required: [id, ticketRef, label, section, status]
+      description: Only VALID tickets include a QR and credential. Keep both secret. A USED ticket includes its entry time.
+      properties:
+        id: { type: string, format: uuid }
+        ticketRef: { type: string }
+        label: { type: string }
+        section: { type: string }
+        status: { type: string, enum: [VALID, USED, VOID, EXPIRED] }
+        usedAt: { type: string, format: date-time }
+        credential: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
+        qrPng: { type: string, format: byte, description: Base64 PNG of the same admission credential. }
+    Entry:
+      type: object
+      additionalProperties: false
+      required: [showId, title, venueName, timezone, status, opensAt, startsAt, endsAt, serverNow]
+      properties:
+        showId: { type: string, format: uuid }
+        title: { type: string }
+        venueName: { type: string }
+        timezone: { type: string }
+        status: { type: string, enum: [PUBLISHED, CANCELLED, ENDED, DRAFT] }
+        opensAt: { type: string, format: date-time }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        serverNow: { type: string, format: date-time }
+    Admission:
+      type: object
+      additionalProperties: false
+      required: [status, ticketRef, seatLabel, usedAt, replayed]
+      properties:
+        status: { type: string, enum: [ADMITTED] }
+        ticketRef: { type: string }
+        seatLabel: { type: string }
+        usedAt: { type: string, format: date-time }
+        replayed: { type: boolean, description: True identifies a saved result. Never admit again. }
     Payment:
       type: object
       additionalProperties: false

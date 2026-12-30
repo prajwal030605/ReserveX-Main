@@ -66,6 +66,7 @@ class ReservationViews {
 
     private static final String RECEIPTS = """
             SELECT o.id, o.show_id, o.status, o.total_paise, o.currency, o.expires_at, statement_timestamp() AS as_of,
+                   EXISTS (SELECT 1 FROM payments p WHERE p.order_id = o.id AND p.status = 'PENDING') AS pending,
                    array_agg(a.show_seat_id ORDER BY a.show_seat_id) AS offers,
                    array_agg(a.seat_label ORDER BY a.show_seat_id) AS labels
             FROM orders o JOIN order_seats a ON a.order_id = o.id
@@ -95,7 +96,7 @@ class ReservationViews {
                 Arrays.asList((UUID[]) rs.getArray("offers").getArray()),
                 Arrays.asList((String[]) rs.getArray("labels").getArray()),
                 rs.getLong("total_paise"), rs.getString("currency"), rs.getTimestamp("as_of").toInstant(),
-                rs.getTimestamp("expires_at").toInstant());
+                rs.getTimestamp("expires_at").toInstant(), rs.getBoolean("pending"));
     }
 
     static ApiFailure unavailable() {

@@ -11,7 +11,7 @@ export type Plan = {
 }
 export type Hold = {
   orderId: string, showId: string, status: string, seatLabels: string[], showSeatIds: string[],
-  totalPaise: number, currency: string, serverNow: string, expiresAt: string,
+  totalPaise: number, currency: string, serverNow: string, expiresAt: string, paymentPending?: boolean,
 }
 
 export const validId = (id: string) => /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id)

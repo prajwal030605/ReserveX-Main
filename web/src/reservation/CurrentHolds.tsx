@@ -20,8 +20,8 @@ export function CurrentHolds() {
   return <section className="my-4 border-y border-line py-4">
     <h2 className="text-xl font-bold">Active holds</h2>
     {data.items.map(h => <div key={h.orderId}>
-      <Link className="nav-link" to={'/checkout/' + h.orderId}>
-        Resume hold · {h.seatLabels.join(', ')} · {price(h.totalPaise)}
+      <Link className="nav-link" to={'/checkout/' + h.orderId + (h.paymentPending ? '/pay' : '')}>
+        {h.paymentPending ? 'Check payment status' : 'Resume hold'} · {h.seatLabels.join(', ')} · {price(h.totalPaise)}
       </Link>
     </div>)}
     {cursor && <button className="nav-link mr-4" onClick={() => setCursor('')}>First page</button>}

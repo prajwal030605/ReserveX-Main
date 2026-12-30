@@ -44,12 +44,13 @@ class SimulatorLedger {
                                WHEN 'LATE_SUCCESS' THEN ?::timestamptz + interval '1 second'
                                ELSE statement_timestamp() END,
                         CASE WHEN ? <> 'PENDING' THEN statement_timestamp() END)
-                    ON CONFLICT (operation_key) DO NOTHING
+                    ON CONFLICT DO NOTHING
                     """, command.key(), command.type(), command.reference(), command.amount(), command.currency(),
                     scenario.name(), outcome, scenario.name(), command.deadline(), outcome);
 
-            // The first committed scenario wins, including after a configuration change.
-            var saved = lookup(command.key());
+            // Racing retries can collide on either unique index. Accept only an exact operation match.
+            var saved = find(command.key()).orElseThrow(() ->
+                    new IllegalArgumentException("Simulator reference already belongs to a different operation."));
             if (!saved.type().equals(command.type()) || !saved.reference().equals(command.reference())
                     || saved.amount() != command.amount() || !saved.currency().equals(command.currency())) {
                 throw new IllegalArgumentException("Simulator key already belongs to a different operation.");

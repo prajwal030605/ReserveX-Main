@@ -1,0 +1,29 @@
+meta {
+  name: Find the confirmed booking
+  type: http
+  seq: 18
+}
+
+get {
+  url: {{baseUrl}}/api/v1/bookings?filter=UPCOMING
+  body: none
+  auth: none
+}
+
+params:query {
+  filter: UPCOMING
+}
+
+script:pre-request {
+  if (!bru.getVar("heldOrder")) bru.runner.skipRequest();
+}
+
+tests {
+  test("The order appears in my upcoming bookings", () => {
+    expect(res.status).to.equal(200);
+    const item = res.body.items.find(b => b.orderId === bru.getVar("heldOrder"));
+    expect(item.status).to.equal("CONFIRMED");
+    expect(item.seatLabels).to.have.members(["A5", "A6"]);
+    expect(item).not.to.have.property("tickets");
+  });
+}

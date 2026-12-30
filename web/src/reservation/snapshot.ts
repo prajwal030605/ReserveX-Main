@@ -34,7 +34,7 @@ export function useSnapshot<T>(id: string, load: (id: string) => Promise<T>) {
     }, failure => {
       if (!current) return
       const reason = code(failure)
-      if (['SIGN_IN_REQUIRED', 'HOLD_NOT_FOUND', 'ACCOUNT_INACTIVE', 'WORKSPACE_FORBIDDEN'].includes(reason)) {
+      if (['SIGN_IN_REQUIRED', 'HOLD_NOT_FOUND', 'BOOKING_NOT_FOUND', 'ACCOUNT_INACTIVE', 'WORKSPACE_FORBIDDEN'].includes(reason)) {
         setData(undefined)
       }
       setError(reason)

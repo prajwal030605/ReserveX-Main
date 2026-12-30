@@ -60,7 +60,7 @@ if [[ "${1:-check}" == test-holds ]]; then
   JAVA_HOME=$(/usr/libexec/java_home -F -v 21) || fail "Install an OpenJDK 21 JDK."
   export JAVA_HOME
   cd api
-  ./mvnw -B -ntp -Dreservex.test.colima=true -Dtest=ReservationIT,HoldExpiryIT,ExpiryWorkerIT,PaymentIT,PaymentRecoveryIT \
+  ./mvnw -B -ntp -Dreservex.test.colima=true -Dtest=ReservationIT,HoldExpiryIT,ExpiryWorkerIT,PaymentIT,PaymentRecoveryIT,AdmissionIT \
     -Dreservex.test.buyers="${RESERVEX_TEST_BUYERS:-100}" test
   [[ -z "$(docker ps -aq --filter label=reservex.test=holds)" ]] || fail "Check the test container cleanup."
   exit 0

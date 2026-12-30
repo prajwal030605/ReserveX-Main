@@ -47,7 +47,7 @@ class LocalCatalog implements ApplicationRunner {
                 SELECT EXISTS (SELECT 1 FROM venues WHERE owner_id = ?)
                     OR EXISTS (SELECT 1 FROM events WHERE organizer_id = ? OR slug IN
                         ('midnight-frequencies','the-last-metro','clay-sunday','monsoon-stories',
-                         'rooftop-sessions','open-mic-rehearsal'))
+                         'rooftop-sessions','open-mic-rehearsal','soundcheck-live'))
                 """, Boolean.class, owner, owner)) return;
 
         var today = db.queryForObject("SELECT (clock_timestamp() AT TIME ZONE 'Asia/Kolkata')::date", LocalDate.class);
@@ -79,6 +79,17 @@ class LocalCatalog implements ApplicationRunner {
         var admin = reviewers.getFirst();
         review(owner, admin, event.id(), version, true);
         for (var sample : SAMPLES) addSample(owner, admin, today, sample);
+
+        // Opt in on an empty local demo so the entry window is real and the public seed stays stable.
+        if (args != null && List.of("true").equals(args.getOptionValues("reservex.demo.entry"))) {
+            var now = db.queryForObject("SELECT clock_timestamp()", java.sql.Timestamp.class).toInstant();
+            var live = events.create(owner, new Events.Input("Soundcheck Live", "soundcheck-live", "CONCERT",
+                    "An intimate live set before the doors open at Riverlight Hall.", null));
+            var saved = events.addShow(owner, live.id(), new Shows.Input(live.version(), venue.id(),
+                    now.plusSeconds(3000).toString(), now.plusSeconds(9000).toString(), now.minusSeconds(60).toString(),
+                    now.plusSeconds(2700).toString(), prices, blocked));
+            review(owner, admin, live.id(), saved.version(), true);
+        }
     }
 
     private record Sample(String title, String slug, String category, String description,
