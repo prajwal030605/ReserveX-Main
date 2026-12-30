@@ -4,6 +4,7 @@ import {
   RefreshCw, Server,
 } from 'lucide-react'
 import { checkReadiness, type Readiness } from './readiness'
+import { portfolio, wakeMessage } from '../portfolio'
 import tickets from './tickets.svg'
 
 type Check = { state: 'checking' | 'slow' } | { state: Readiness, checkedAt: Date }
@@ -23,22 +24,23 @@ const results = {
   },
   database: {
     title: 'Database unavailable',
-    description: 'Check that PostgreSQL is running. Wait five seconds and try again.',
+    description: portfolio ? 'Bookings are paused until the database reconnects. Try again later.'
+      : 'Check that PostgreSQL is running. Wait five seconds and try again.',
     api: 'Up', database: 'Unavailable',
   },
   unreachable: {
     title: 'API unavailable',
-    description: 'Check that Spring Boot is running on port 8080, then try again.',
+    description: portfolio ? wakeMessage : 'Check that Spring Boot is running on port 8080, then try again.',
     api: 'Unavailable', database: 'Unknown',
   },
   timeout: {
     title: 'Check timed out',
-    description: 'The API took too long to respond. Check the local services and try again.',
+    description: portfolio ? wakeMessage : 'The API took too long to respond. Check the local services and try again.',
     api: 'Unknown', database: 'Unknown',
   },
   invalid: {
     title: 'Unexpected response',
-    description: 'Check that the ReserveX API is running on port 8080, then try again.',
+    description: portfolio ? wakeMessage : 'Check that the ReserveX API is running on port 8080, then try again.',
     api: 'Unknown', database: 'Unknown',
   },
 } as const

@@ -10,11 +10,14 @@ export class AccountError extends Error {
   }
 }
 
+export const demoAddress = 'Use a fictional address ending in @example.test for this demo.'
+
 const messages: Record<string, string> = {
   BAD_CREDENTIALS: 'Email or password is incorrect. Please try again.',
   EMAIL_IN_USE: 'That email is already registered. Sign in instead.',
   INVALID_INPUT: 'Check your email, name and password.',
   RESERVED_EMAIL: 'That address is reserved for local demos. Choose a different email.',
+  DEMO_EMAIL_REQUIRED: demoAddress,
   LOGIN_LIMIT: 'Too many sign-in attempts. Wait a minute and try again.',
   INVALID_CSRF: 'Your session changed. Please try again.',
   WORKSPACE_FORBIDDEN: 'Your account does not have access to this workspace.',

@@ -1,12 +1,14 @@
 openapi: 3.0.3
 info:
-  title: ReserveX local API
-  version: 1.14.0
+  title: ReserveX API
+  version: 1.15.0
   description: |
     The public seat map can also receive change notices over a WebSocket at
     /ws/seats?showId={id}. On a notice, read GET /api/v1/shows/{id}/seats again.
     See docs/verification/m7b.md for the socket protocol and reconnection behavior.
     Reservations and payments always use the authenticated HTTP operations below.
+    The portfolio web build uses same-origin HTTP polling for seat changes.
+    Its session cookie requires HTTPS. Private responses must never be cached by a proxy.
 servers:
   - url: http://127.0.0.1:8080
 paths:
@@ -66,6 +68,10 @@ paths:
     post:
       operationId: registerCustomer
       summary: Register one customer without signing in
+      description: |
+        The portfolio profile accepts fictional addresses ending in @example.test only.
+        Another domain returns HTTP 400 with code DEMO_EMAIL_REQUIRED. The reserved
+        staff domain is rejected in every profile with code RESERVED_EMAIL.
       parameters:
         - $ref: '#/components/parameters/Origin'
       security: [{ session: [], csrf: [] }]

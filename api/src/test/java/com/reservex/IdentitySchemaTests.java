@@ -65,6 +65,17 @@ class IdentitySchemaTests {
     }
 
     @Test
+    void triggerFunctionsUseAFixedSearchPathAndCallerPrivileges() {
+        assertEquals(7, jdbc.queryForObject("""
+                SELECT count(*) FROM pg_proc
+                WHERE pronamespace = 'reservex'::regnamespace
+                  AND prorettype = 'trigger'::regtype
+                  AND NOT prosecdef
+                  AND 'search_path=pg_catalog, pg_temp' = ANY(proconfig)
+                """, Integer.class));
+    }
+
+    @Test
     void rejectsDuplicateEmail() {
         assertRejected("23505", INSERT_USER, UUID.randomUUID(), "customer@example.test");
     }

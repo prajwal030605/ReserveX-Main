@@ -23,14 +23,28 @@ public class Accounts implements UserDetailsService {
 
     private final JdbcTemplate db;
     private final boolean localDemo;
+    private final boolean portfolio;
 
     Accounts(JdbcTemplate db, Environment environment) {
         this.db = db;
         this.localDemo = environment.matchesProfiles("local");
+        this.portfolio = environment.matchesProfiles("portfolio");
     }
 
     static String normalize(String email) {
         return email.strip().toLowerCase(Locale.ROOT);
+    }
+
+    String registrationEmail(String input) {
+        String email = normalize(input);
+        if (email.endsWith(DEMO_DOMAIN)) {
+            throw new ApiFailure(HttpStatus.BAD_REQUEST, "RESERVED_EMAIL", "Choose a different email address.");
+        }
+        if (portfolio && !email.endsWith("@example.test")) {
+            throw new ApiFailure(HttpStatus.BAD_REQUEST, "DEMO_EMAIL_REQUIRED",
+                    "Use a fictional address ending in @example.test for this demo.");
+        }
+        return email;
     }
 
     // A unique email and the associated roles must commit together.

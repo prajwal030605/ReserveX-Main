@@ -45,6 +45,7 @@ const updates = {
   live: 'Live updates',
   reconnecting: 'Reconnecting · Seat information may be out of date.',
   polling: 'Reconnecting · Checking every 5 seconds.',
+  periodic: 'Checking every 5 seconds.',
 }
 
 function Selection({ plan, buyer, denied, loading, error, refresh, link }: Props) {
@@ -164,7 +165,10 @@ function Selection({ plan, buyer, denied, loading, error, refresh, link }: Props
       <Link className="nav-link" to={'/events/' + plan.eventId + '?show=' + plan.showId}><ArrowLeft aria-hidden /> Change show</Link>
       <Details plan={plan} />
       <span aria-live="polite" className="seat-updates" data-link={link}>
-        {!error && <>{link === 'live' ? <Radio aria-hidden /> : <WifiOff aria-hidden />}{updates[link]}</>}
+        {!error && <>
+          {link === 'live' ? <Radio aria-hidden /> : link === 'periodic' ? <RefreshCw aria-hidden /> : <WifiOff aria-hidden />}
+          {updates[link]}
+        </>}
       </span>
       <button className="nav-link" onClick={refresh} disabled={busy || loading}><RefreshCw aria-hidden />Refresh</button>
     </div>

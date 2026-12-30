@@ -82,6 +82,13 @@ jobs:
           test -s "$RUNNER_TEMP/expected"
           diff -u "$RUNNER_TEMP/expected" "$RUNNER_TEMP/applied"
 
+      - name: Build the non-root Java release image without hosted credentials
+        run: |
+          docker build --tag reservex-api:ci api
+          test "$(docker image inspect reservex-api:ci --format '{{.Config.User}}')" = "10001:10001"
+          docker run --rm --network none --entrypoint sh reservex-api:ci -ec \
+            'test -s /app/api.jar && test -r /app/supabase-ca.crt'
+
       - name: Run PostgreSQL integration tests
         working-directory: api
         # The 100-buyer burst and k6 trials run only on the local machine.
@@ -89,6 +96,9 @@ jobs:
 
       - name: Install Chromium and Linux dependencies
         run: node_modules/.bin/playwright install --with-deps --only-shell chromium
+
+      - name: Check the isolated portfolio build and polling fallback
+        run: node tests/e2e/portfolio.mjs
 
       - name: Test the built frontend against a fresh demo catalog
         run: |

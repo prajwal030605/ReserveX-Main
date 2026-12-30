@@ -3,6 +3,7 @@ import { ArrowRight, CircleAlert, CircleCheck, Eye, EyeOff, LockKeyhole, Mail, U
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import * as api from './api'
 import { authLink, destination } from './destination'
+import { portfolio } from '../portfolio'
 import poster from './delhi.svg'
 
 export function AuthPage({ register }: { register: boolean }) {
@@ -23,6 +24,10 @@ export function AuthPage({ register }: { register: boolean }) {
     const displayName = String(fields.get('displayName')).trim()
     if (register && !displayName) {
       setError('Enter a display name.')
+      return
+    }
+    if (portfolio && register && !email.toLowerCase().endsWith('@example.test')) {
+      setError(api.demoAddress)
       return
     }
     setBusy(true)
@@ -55,7 +60,9 @@ export function AuthPage({ register }: { register: boolean }) {
             {register ? 'Create account' : 'Welcome back'}
           </h1>
           <p className="mt-2 text-secondary">
-            {register ? 'Use fictional details for this local demo.' : 'Sign in to your ReserveX account.'}
+            {!register ? 'Sign in to your ReserveX account.'
+              : portfolio ? 'Use a fictional name, an @example.test address and a password unique to this demo. No payment details are needed.'
+              : 'Use fictional details for this local demo.'}
           </p>
           {!register && state?.created && !error && (
             <p role="status" className="notice text-success">

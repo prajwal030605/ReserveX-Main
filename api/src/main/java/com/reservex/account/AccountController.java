@@ -72,10 +72,7 @@ class AccountController {
     @PostMapping("/auth/register")
     @ResponseStatus(HttpStatus.CREATED)
     void register(@Valid @RequestBody Registration input) {
-        String email = Accounts.normalize(input.email());
-        if (email.endsWith(Accounts.DEMO_DOMAIN)) {
-            throw new ApiFailure(HttpStatus.BAD_REQUEST, "RESERVED_EMAIL", "Choose a different email address.");
-        }
+        String email = accounts.registrationEmail(input.email());
         if (!accounts.create(email, input.displayName().strip(), encoder.encode(input.password()), List.of("CUSTOMER"))) {
             throw new ApiFailure(HttpStatus.CONFLICT, "EMAIL_IN_USE", "This email is already registered. Sign in instead.");
         }

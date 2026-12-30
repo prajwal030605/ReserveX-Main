@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { portfolio } from '../portfolio'
 import { code, inventory, loadShow, validId } from './api'
 
 type Snapshot = Awaited<ReturnType<typeof loadShow>>
-export type LinkState = 'connecting' | 'live' | 'reconnecting' | 'polling'
+export type LinkState = 'connecting' | 'live' | 'reconnecting' | 'polling' | 'periodic'
 
 // An event identifies a change, never an owner or the current state of a seat.
 function notificationId(raw: unknown, show: string): string | undefined {
@@ -65,7 +66,7 @@ export function useLiveSeats(id: string) {
         healthy = !!socket && socket.readyState === WebSocket.OPEN
         // An upgrade that drops before the snapshot arrives is still a failed reconnect.
         if (healthy) failures = 0
-        setLink(healthy ? 'live' : failures ? 'polling' : 'connecting')
+        setLink(portfolio ? 'periodic' : healthy ? 'live' : failures ? 'polling' : 'connecting')
       } catch (failure) {
         if (version !== generation) return
         const reason = code(failure)
@@ -158,6 +159,11 @@ export function useLiveSeats(id: string) {
     }
 
     function start() {
+      // The portfolio proxy serves HTTP only. Use the existing visible-tab polling cycle.
+      if (portfolio) {
+        void read(true)
+        return
+      }
       // A fast handshake needs one initial read. A slow upgrade must not block the map.
       setLoading(true)
       poll = window.setTimeout(() => read(true), 200)
@@ -171,14 +177,14 @@ export function useLiveSeats(id: string) {
         setLoading(false)
       } else if (visible()) {
         failures = 0
-        setLink('reconnecting')
+        setLink(portfolio ? 'periodic' : 'reconnecting')
         start()
       }
     }
 
     reload.current = () => read(true)
     if (visible()) start()
-    else if (navigator.onLine) read(true)
+    else if (!portfolio && navigator.onLine) read(true)
     else resume()
     document.addEventListener('visibilitychange', resume)
     window.addEventListener('online', resume)

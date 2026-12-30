@@ -1,0 +1,68 @@
+# M8B · Zero-cost preview plan
+
+**Decision on 30 December 2026** — Keep the [local demo](../../README.md#try-a-clean-demo) available. Prepare a single personal portfolio preview using Vercel Hobby, one Render Free web service and a dedicated Supabase Free project. **No hosted resources were created.** [T16](m8a-acceptance.md#remaining-checks) still requires a real preview. The following settings describe proposed M8C work.
+
+## Where a request goes
+
+```text
+Browser on one fixed HTTPS origin
+  ├── pages and assets  → Vercel → web/dist
+  └── /api/v1/*        → Vercel rewrite → Render → Spring Boot
+                                                     └── JDBC over verified TLS
+                                                         → Supabase session pooler → PostgreSQL
+```
+
+Spring owns accounts, sessions, CSRF, permissions, simulated payments and seat allocation. Supabase supplies PostgreSQL. The browser never connects to the database. The booking transaction in [Reservations](../../api/src/main/java/com/reservex/reservation/Reservations.java) stays authoritative.
+
+## Budget and capacity gates
+
+Limits are shared with other usage in the relevant account or workspace. Recheck the dashboards immediately before creating anything. A monthly allowance is different from remaining capacity.
+
+| Provider | Published limit checked | Go or stop |
+| --- | --- | --- |
+| [Vercel Hobby](https://vercel.com/docs/plans/hobby) | 100 GB fast transfer, 10 GB fast origin transfer and one million CDN requests per month. [Personal or non-commercial use](https://vercel.com/legal/terms). | Verify Hobby, ownership, Git access and remaining usage. Keep payments simulated. Stop if a paid team, commercial plan or paid add-on is needed. |
+| [Render Free](https://render.com/docs/free) | 750 instance hours per workspace per month. [512 MB RAM and 0.1 CPU](https://render.com/docs/compute-plans), [5 GB outbound on Hobby](https://render.com/docs/outbound-bandwidth) and [500 build minutes](https://render.com/docs/build-pipeline). | Inspect shared services, hours, bandwidth, pipeline usage and billing. A 31-day month can consume 744 hours for one continuously running instance. Outbound database traffic counts. Stop if there is any billable overage path or another service could lose capacity. |
+| [Supabase Free](https://supabase.com/pricing) | Two active free projects across eligible organizations, 500 MB database per project and 5 GB uncached egress. Free projects can pause after a week of inactivity. [Paused projects are excluded](https://supabase.com/docs/guides/platform/billing-on-supabase). | The read-only check found room for a new project and a zero monthly project quote. Confirm again before creation. Leave unrelated projects untouched. Check actual egress, storage, region and pool limits before migrating. |
+
+The Vercel and Render dashboards required sign-in. Remaining capacity and billing settings there are **unverified**. No credentials, account names, project references or service identifiers belong in this document. Use provider subdomains. No card, paid add-ons, artificial keep-awake requests or hosted load tests. If a gate fails, stay local.
+
+## Database preparation
+
+1. In the approved Free organization, create **one new ReserveX project**. Check its reference before every operation. Prefer nearby regions for the API and database when both are available for free. Never run [the local bootstrap](../../infra/bootstrap.sql) against Supabase. It assumes local administrator access and creates an extra database.
+2. Disable the unused [Data API](https://supabase.com/docs/guides/api/securing-your-api). Keep `reservex` outside exposed schemas. Deny `PUBLIC`, `anon` and `authenticated` access. Check default privileges as well as existing objects. Use a schema-owning migration role and a restricted runtime login with the grants defined by Flyway. Neither needs superuser or bypass-RLS rights. Never use a browser key or Supabase administrator credential in the running service.
+3. Check the actual PostgreSQL version and [extension availability](https://supabase.com/docs/guides/database/extensions). Provision `btree_gist` in the managed extensions schema before V3. It supports the venue schedule exclusion constraint. Pre-create the private schema for the migrator. Confirm V3 works without database-wide creation privileges. Keep the [eight existing migrations](../../api/src/main/resources/db/migration) immutable.
+4. Use the **IPv4 shared session pooler on port 5432** from Render. [Render lacks outbound IPv6](https://render.com/articles/how-to-connect-a-render-service-to-supabase-postgres). [Session mode](https://supabase.com/docs/guides/database/connecting-to-postgres) preserves prepared statements and session state. Copy the actual pooler host and database name from Connect. Use the pooled username format `role.project-ref`. Require [verified TLS](https://supabase.com/docs/guides/platform/ssl-enforcement) with `sslmode=verify-full` and the correct trusted CA. Test hostname validation, the selected schema and both identities. Do not buy IPv4 or weaken verification.
+5. Run Flyway separately from a trusted client using the migration role and a verified direct connection if reachable, otherwise the session pooler. [Render pre-deploy commands](https://render.com/docs/deploys) require a paid service. Check validation, checksums, permissions, role separation and all eight successful versions through V7. Start the API with Flyway disabled and only runtime credentials. No public users or staff from the local demo should be copied.
+6. Keep HikariCP at one idle and four maximum connections per instance. Reserve room for eight during replacement plus migration and system connections. [Nano’s published limits](https://supabase.com/docs/guides/platform/compute-and-disk) are 60 database connections, 200 pooler clients and a default pool size of 15. Check real headroom. Verify the worker queries and timeout settings over the actual network.
+
+## Hosting changes still needed
+
+| Area | Proposed M8C setup | Failure to catch |
+| --- | --- | --- |
+| Java | Build the API with the Maven wrapper and Java 21 in a reviewed non-root [Docker image](https://render.com/docs/docker). Bind [all interfaces on Render’s assigned port](https://render.com/docs/web-services). Use `/api/v1/health` for readiness. Start with a 224 MiB heap and measure RSS under Free constraints. | The current [properties](../../api/src/main/resources/application.properties) bind loopback and import a required local config directory. Move that import to local use or securely mount an equivalent tree. Confirm the hosted app fails closed with missing secrets. |
+| Secrets | Keep the runtime password and a stable, random 64-hex-character ticket signing key in backend secrets. Set the JDBC URL, username, schema, TLS trust, exact allowed origin and secure cookie settings separately. Preserve the key across restarts and rollback. | No passwords in Git, Docker layers, build arguments, frontend variables, URLs or logs. Avoid granting migration access to the app. No database secrets on Vercel. |
+| Public data | Leave `local`, `monitoring`, entry fixtures and fault injection off. Prepare a separately reviewed, repeatable fictional catalog with future shows and no shared staff logins. | Default mode starts empty. Reusing the local profile would also activate [staff fixtures](../../api/src/main/java/com/reservex/account/LocalAccounts.java). Keep Actuator, Grafana and Prometheus private. |
+| React | Build from the [workspace lockfile](../../package-lock.json) with Node 24 and `npm ci && npm run build`. Publish only `web/dist`. One option is an isolated static staging folder. For a [monorepo build](https://vercel.com/docs/monorepos), use `web` as project root, enable workspace files outside it, run install and build from the repository root, then select `dist` relative to web. | Avoid interpreting the Java `api/` folder as Vercel Functions. Pin a reviewed commit and disable unattended production promotion. |
+| Routing | A fixed [external rewrite](https://vercel.com/docs/routing/rewrites) sends `/api/:path*` to `https://<approved-render-host>/api/:path*` before any [SPA fallback](https://vercel.com/docs/frameworks/frontend/vite). Preserve query, method, body, status, Origin, cookies, CSRF and idempotency headers. Set `x-vercel-enable-rewrite-caching` to `0` for API paths and require `Cache-Control: no-store` on private responses. | Serve real assets first and map only frontend navigation routes to `index.html`. API errors, socket paths and missing assets must never become a successful HTML page. |
+| Session | Use one stable HTTPS frontend origin. Set `RESERVEX_ALLOWED_ORIGINS` to that exact origin and `SERVER_SERVLET_SESSION_COOKIE_SECURE=true`. Keep HttpOnly, SameSite=Lax, Path=/ and omit Domain. Retain the 30-minute inactivity timeout and rotate on login. | Never allow wildcard preview origins. Check login throttling because [AccountController](../../api/src/main/java/com/reservex/account/AccountController.java) uses the remote address. Verify trusted proxy handling before relying on forwarded IPs. Never trust arbitrary client headers. |
+| Seats | Start the preview with an explicit polling-only switch for visible online seat pages. The existing [client](../../web/src/reservation/liveSeats.ts) currently tries the page host for WebSockets. It already falls back to reads every 4.5–5.5 seconds. | Avoid repeated socket attempts through Vercel. A separate [Render WSS](https://render.com/docs/websocket) path requires exact origin checks and only approved public show invalidations. Test reconnect and authoritative refresh before enabling it. |
+
+Render can sleep after 15 idle minutes. Waking can take about a minute. The [120-second external proxy limit](https://vercel.com/docs/limits) exceeds the current 10-second readiness and 12-second account timeouts. Offer an explicit retry of a read and a clear warming message. Do not resubmit an uncertain payment or hold blindly. After a restart, sign in again, read stored state and preserve the original idempotency key and deadline. Workers cannot run while asleep. Verify expiry, recovery and failed-database behavior after wake.
+
+## Local rehearsal at c537fe5
+
+These results used a temporary copy of the [local stack](../../infra/demo/compose.yaml), a test-only TLS certificate, Nginx and PostgreSQL 17.12. The API had a 512 MiB memory limit and 224 MiB heap. This simulated the proposed web origin and database privileges. It did not exercise provider routing, TLS to Supabase, managed role defaults, network latency or the Render CPU limit.
+
+- **Database** — Preinstalled `btree_gist` in `extensions`. All eight migrations succeeded. Both simulated Data API roles were denied a read. Runtime DDL failed as expected. No privileged customer roles were seeded. A schema dump restored into a second empty database. Migration checksums, customer rows, role and index counts and tested grants matched.
+- **Browser** — Chromium registered a fictional customer, rotated the session at login and retained it across refresh. The secure cookie was host-only and inaccessible to JavaScript. An independent browser context saw 401. Private replies carried no-store. A nested ticket route returned the app and an unknown API path stayed outside the SPA. A missing CSRF token and a different origin each returned 403. Valid logout invalidated the original session.
+- **Restart** — With the migration login disabled and Flyway off, a restarted API rejected the old session. Signing in again recovered the same account. Eight migrations remained. The temporary stack was removed and the original local preview remained healthy.
+
+## Required approvals and release checks
+
+Obtain explicit approval for the exact new project, region, zero-cost quote, roles, extension, schema migrations and fictional seed. Separately confirm the Render workspace and Vercel account, read access to this repository only, backend secrets, creation of the two free services, public URLs, release revision and hosted smoke tests. Confirm any later publication, credential rotation, suspension or teardown. Never repurpose, pause or remove another project.
+
+**T16 after authorization** — In two clean browser sessions verify login, rotation, cookie attributes, exact Origin and CSRF rejection, private response headers and absence of cross-user cache hits. Reload a nested route, verify its API response, log out and replay the prior cookie expecting 401. Exercise reconnect, a cold backend and a database outage. Confirm no optimistic admission or ticket, then sign back in and check the original order. Record only sanitized results. Stop if any privacy, billing or correctness gate fails.
+
+**Rollback** — Before a release save the last good revisions and a protected [logical backup](https://supabase.com/docs/guides/platform/backups). Rehearse restoration in isolation. If proxy cookies fail, serve the built SPA and API together from Spring on Render after testing static routing and changing the approved origin. If that fallback is unavailable, return to the local demo. Never relax CSRF or cookie checks.
+
+For a bad release use [Vercel’s previous deployment on Hobby](https://vercel.com/docs/instant-rollback) and a compatible [Render build](https://render.com/docs/rollbacks). Recheck secrets, ticket key, allowed origin and schema compatibility. Neither application rollback reverses a migration. Use a reviewed forward correction, never a hosted reset. If no safe release exists, stop public traffic and suspend only approved ReserveX resources. Recheck readiness, login, a private page and logout before reopening.
