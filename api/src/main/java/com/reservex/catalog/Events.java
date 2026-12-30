@@ -1,5 +1,6 @@
 package com.reservex.catalog;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -23,7 +24,8 @@ class Events {
                  @NotNull @Size(max = 160) @Pattern(regexp = "[a-z0-9]+(-[a-z0-9]+)*") String slug,
                  @NotNull @Pattern(regexp = "CONCERT|COMEDY|SPORTS|COLLEGE_FEST|WORKSHOP|THEATRE") String category,
                  @NotBlank @Size(max = 5000) String description, @PositiveOrZero Long version) {}
-    record Summary(UUID id, String title, String status, long version) implements Page.Item {}
+    record Summary(UUID id, String title, String status, long version, String category,
+                   int showCount, Instant nextShow, String timezone) implements Page.Item {}
     record Detail(UUID id, String title, String slug, String category, String description, String status,
                   String reviewNote, long version, List<Shows.Detail> shows) {}
     record Configured(long version, Shows.Detail show) {}
@@ -39,10 +41,18 @@ class Events {
     Page<Summary> list(UUID owner, String cursor, int limit) {
         var after = Page.after(cursor, limit);
         var rows = db.query("""
-                SELECT id, title, status, version FROM events WHERE organizer_id = ?
-                    AND (?::uuid IS NULL OR id > ?) ORDER BY id LIMIT ?
+                SELECT e.id, e.title, e.status, e.version, e.category, upcoming.starts_at, upcoming.timezone,
+                    (SELECT count(*) FROM shows WHERE event_id = e.id) AS show_count
+                FROM events e LEFT JOIN LATERAL (
+                    SELECT s.starts_at, v.timezone FROM shows s JOIN venues v ON v.id = s.venue_id
+                    WHERE s.event_id = e.id AND s.starts_at >= now() AND s.status IN ('DRAFT', 'PUBLISHED')
+                    ORDER BY s.starts_at, s.id LIMIT 1
+                ) upcoming ON true
+                WHERE e.organizer_id = ? AND (?::uuid IS NULL OR e.id > ?) ORDER BY e.id LIMIT ?
                 """, (rs, n) -> new Summary(rs.getObject("id", UUID.class), rs.getString("title"),
-                rs.getString("status"), rs.getLong("version")), owner, after, after, limit + 1);
+                rs.getString("status"), rs.getLong("version"), rs.getString("category"), rs.getInt("show_count"),
+                rs.getTimestamp("starts_at") == null ? null : rs.getTimestamp("starts_at").toInstant(),
+                rs.getString("timezone")), owner, after, after, limit + 1);
         return Page.of(rows, limit);
     }
 
@@ -81,6 +91,11 @@ class Events {
         if (input.version() == null) {
             throw new ApiFailure(HttpStatus.BAD_REQUEST, "INVALID_INPUT", "Include the current event version.");
         }
+        // Saving a returned listing reopens it. Shows remain locked until this explicit edit.
+        db.update("""
+                UPDATE events SET status = 'DRAFT'
+                WHERE id = ? AND organizer_id = ? AND status = 'REJECTED' AND version = ?
+                """, id, owner, input.version());
         advanceVersion(owner, id, input.version());
         try {
             db.update("""

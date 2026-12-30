@@ -7,6 +7,7 @@ export function Header() {
   const [params] = useSearchParams()
   const next = destination(params.get('next'))
   const login = pathname === '/login'
+  const staff = pathname.startsWith('/organizer') || pathname.startsWith('/admin')
   const logo = (
     <span className="flex min-h-11 shrink-0 items-center gap-2 text-xl font-bold tracking-tight @2xl:text-2xl">
       <img src="/ticket.svg" width="32" height="32" alt="" />
@@ -15,7 +16,8 @@ export function Header() {
   )
   return (
     <header className="@container border-b border-line">
-      <div className="mx-auto flex min-h-16 max-w-6xl flex-wrap items-center justify-between gap-2 px-4 @2xl:min-h-20 @2xl:px-8">
+      <div className={'mx-auto flex min-h-16 flex-wrap items-center justify-between gap-2 px-4 @2xl:min-h-20 @2xl:px-8 '
+        + (staff ? 'max-w-[1312px]' : 'max-w-6xl')}>
         {pathname === '/' ? logo : <Link className="shrink-0" to="/" aria-label="ReserveX system status">{logo}</Link>}
         {login || pathname === '/register' ? (
           <div className="flex items-center gap-3 text-sm">

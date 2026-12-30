@@ -29,9 +29,11 @@ class Shows {
                  @NotBlank String startsAt, @NotBlank String endsAt,
                  @NotBlank String salesOpenAt, @NotBlank String salesCloseAt,
                  @NotEmpty List<@NotNull @Valid Price> sectionPrices, @NotNull List<@NotNull UUID> blockedSeatIds) {}
-    record Detail(UUID id, UUID venueId, String status, Instant startsAt, Instant endsAt, Instant salesOpenAt,
+    record Detail(UUID id, UUID venueId, String venueName, String city, String timezone,
+                  String status, Instant startsAt, Instant endsAt, Instant salesOpenAt,
                   Instant salesCloseAt, List<Offer> seats) {}
-    record Offer(UUID id, UUID seatId, String label, UUID sectionId, long pricePaise, boolean blocked) {}
+    record Offer(UUID id, UUID seatId, String label, UUID sectionId, String sectionName,
+                 long pricePaise, boolean blocked) {}
     private record PhysicalSeat(UUID id, UUID section) {}
 
     private final JdbcTemplate db;
@@ -141,22 +143,25 @@ class Shows {
         var results = new LinkedHashMap<UUID, Detail>();
         db.query("""
                 SELECT sh.id, sh.venue_id, sh.status, sh.starts_at, sh.ends_at, sh.sales_open_at, sh.sales_close_at,
+                       v.name AS venue_name, v.city, v.timezone, a.name AS section_name,
                        ss.id AS offer_id, ss.seat_id, s.label, s.section_id, ss.price_paise, ss.blocked
                 FROM shows sh JOIN show_seats ss ON ss.show_id = sh.id
+                JOIN venues v ON v.id = sh.venue_id
                 JOIN seats s ON s.id = ss.seat_id JOIN sections a ON a.id = s.section_id
                 WHERE sh.event_id = ? AND (?::uuid IS NULL OR sh.id = ?)
                 ORDER BY sh.starts_at, sh.id, a.display_order, s.y, s.x
                 """, rs -> {
             var id = rs.getObject("id", UUID.class);
             if (!results.containsKey(id)) {
-                results.put(id, new Detail(id, rs.getObject("venue_id", UUID.class), rs.getString("status"),
+                results.put(id, new Detail(id, rs.getObject("venue_id", UUID.class), rs.getString("venue_name"),
+                        rs.getString("city"), rs.getString("timezone"), rs.getString("status"),
                         rs.getTimestamp("starts_at").toInstant(), rs.getTimestamp("ends_at").toInstant(),
                         rs.getTimestamp("sales_open_at").toInstant(), rs.getTimestamp("sales_close_at").toInstant(),
                         new ArrayList<>()));
             }
             results.get(id).seats().add(new Offer(rs.getObject("offer_id", UUID.class),
                     rs.getObject("seat_id", UUID.class), rs.getString("label"), rs.getObject("section_id", UUID.class),
-                    rs.getLong("price_paise"), rs.getBoolean("blocked")));
+                    rs.getString("section_name"), rs.getLong("price_paise"), rs.getBoolean("blocked")));
         }, event, show, show);
         return List.copyOf(results.values());
     }

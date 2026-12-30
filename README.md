@@ -2,7 +2,9 @@
 
 ReserveX is an event booking project about a race between two buyers. Both can select A6. When they ask to hold it, only one should get the seat. If the other buyer requested A6 and A7 together, that buyer should get neither seat and a clear way to try again.
 
-**Current stage · M3A** — Customers can register and sign in. The [organizer API](#inspect-a-venue-and-two-shows) now manages private event drafts, venues, seating layouts and show prices. The organizer screens, moderation, public discovery and seat reservations are still planned.
+**Current stage · M3B** — Customers can register and sign in. Organizers can create venues, configure shows and submit an event. An admin can request changes or publish all its shows together. [Try the review cycle](#review-an-event-in-two-browsers) with local demo accounts. Customer discovery and reservations are still planned.
+
+[Organizer preview](docs/screenshots/organizer-desktop.png) · [Admin review](docs/screenshots/admin-review-desktop.png) · [Phone review](docs/screenshots/admin-review-phone.png)
 
 [Sign in](docs/screenshots/sign-in-desktop.png) · [Registration](docs/screenshots/register-phone.png) · [Workspace switcher](docs/screenshots/workspaces-phone.png) · [Database outage](docs/screenshots/database-outage-phone.png)
 
@@ -33,7 +35,7 @@ JAVA_HOME="$(/usr/libexec/java_home -F -v 21)" ./mvnw clean verify
 
 If your terminal already uses JDK 21, the two commands inside `api/` are `./mvnw clean verify` and `java -jar target/reservex-api-0.0.1-SNAPSHOT.jar`.
 
-Check for 56 tests with zero failures, errors or skips and `BUILD SUCCESS`. The Java tests use `reservex_test`. Schema checks roll back and HTTP tests remove their own unique fixtures. The JAR uses `reservex`. Flyway applies [V1 · identity](api/src/main/resources/db/migration/V1__users_and_roles.sql), [V2 · venues and catalog](api/src/main/resources/db/migration/V2__venues_and_catalog.sql) and [V3 · shows and inventory](api/src/main/resources/db/migration/V3__shows_and_inventory.sql) in order, skipping versions already installed.
+Check for 62 tests with zero failures, errors or skips and `BUILD SUCCESS`. The Java tests use `reservex_test`. Schema checks roll back and HTTP tests remove their own unique fixtures. The JAR uses `reservex`. Flyway applies [V1 · identity](api/src/main/resources/db/migration/V1__users_and_roles.sql), [V2 · venues and catalog](api/src/main/resources/db/migration/V2__venues_and_catalog.sql) and [V3 · shows and inventory](api/src/main/resources/db/migration/V3__shows_and_inventory.sql) in order, skipping versions already installed.
 
 V3 uses the PostgreSQL [btree_gist extension](https://www.postgresql.org/docs/17/btree-gist.html) for the venue schedule constraint. The local PostgreSQL image includes it. The migration login installs it automatically. The runtime login stays restricted.
 
@@ -86,7 +88,21 @@ unset demo_password
 | `organizer.one@demo.reservex.test`, `organizer.two@demo.reservex.test` | Customer and Organizer |
 | `admin@demo.reservex.test` | Admin |
 
-Sign in as an organizer and switch between the two workspaces. Each choice asks the server for permission. To disable these logins, restart with the default command in step 2. Keep the local profile and its password off hosted systems.
+Open **My account** and select **Organizer** or **Admin**. Each workspace checks the session's current permissions. To disable these logins, restart with the default command in step 2. Keep the local profile and its password off hosted systems.
+
+## Review an event in two browsers
+
+Use the [optional staff demo](#optional-staff-demo) and keep the Vite app running. Use a separate browser profile or private window for the administrator so the two accounts have independent sessions.
+
+1. Sign in as `organizer.one@demo.reservex.test`. In [Events](http://127.0.0.1:5173/organizer), open the seeded **Midnight Frequencies** draft. To preserve the seed, choose **New event**, save a draft and add a show at an unused time instead. [Venues](http://127.0.0.1:5173/organizer/venues) also lets you build a hall, preview seat labels and mark wheelchair spaces.
+2. Check the venue-local times, section prices and blocked seats. Select **Submit for review**. The listing and shows are locked for editing.
+3. In the second browser, sign in as `admin@demo.reservex.test`. In the [review queue](http://127.0.0.1:5173/admin/events), open the event. Enter a reason such as “Please add the running time.” Choose **Request changes** and **Confirm rejection**.
+4. Reload the event in the organizer browser. Choose **Revise draft**, update the description and **Save draft**. Adjust any shows before choosing **Resubmit for review**.
+5. Refresh the admin queue. Check the revised description, enter a reason and choose **Approve**, then **Confirm publication**. Reload the organizer page to see **Shows published**. A stale decision requires reloading the latest version.
+
+An administrator cannot review their own submission. If another event wins the same venue slot, the entire submission stays in review. Request changes so the organizer can reschedule. Each event stores its latest decision, reason, reviewer and time. A later decision replaces those fields. Historical audit records are planned separately.
+
+These actions persist locally. To repeat the exercise after publication, create a new draft and choose an unused slot. The automated Java tests use their own fixtures and leave your catalog alone. Approval sets the event and show states in PostgreSQL. Customer-facing discovery comes in M3C.
 
 ## Inspect a venue and two shows
 
@@ -94,15 +110,15 @@ Use the [optional staff demo](#optional-staff-demo) with the web app running. Th
 
 1. Sign in as `organizer.one@demo.reservex.test`. In the same browser, open [my venues](http://127.0.0.1:5173/api/v1/organizer/venues) and [my events](http://127.0.0.1:5173/api/v1/organizer/events). These links return JSON. Append `/` followed by the item's `id` to each URL to read its details.
 2. **Riverlight Hall, Delhi** has 60 seats. Rows A–B cost ₹4,999, C–D ₹2,499 and E–F ₹999 in both performances. A5 and A6 straddle the aisle. C3 and C4 are together. F1 and F2 are wheelchair spaces. F10 is blocked.
-3. **Midnight Frequencies** has two shows seven and eight days after seeding, both at 7:30 PM local time. Compare A5 in each show's `seats` array. Its physical `seatId` matches, while each performance has its own inventory `id`. Prices use integer paise, so ₹4,999 appears as `499900`. Both performances remain drafts.
+3. **Midnight Frequencies** starts with two draft shows seven and eight days after seeding, both at 7:30 PM local time. Compare A5 in each show's `seats` array. Its physical `seatId` matches, while each performance has its own inventory `id`. Prices use integer paise, so ₹4,999 appears as `499900`.
 4. Copy the event detail URL. Sign out, sign in as `organizer.two@demo.reservex.test` and open it again. Expect 404. A customer gets 403 on the organizer list and a signed-out visitor gets 401.
 
-The [OpenAPI file](docs/openapi.yaml) describes all ten organizer operations. Send the session cookie, current CSRF token and allowed origin on writes. Use the latest event `version` for edits and show configuration. A stale version returns 409. Send UTC timestamps ending in `Z` and one positive price per section. Close sales at least five minutes before the show. A failed change rolls back the whole transaction.
+The [OpenAPI file](docs/openapi.yaml) describes the eleven organizer operations and three admin operations. Send the session cookie, current CSRF token and allowed origin on writes. Use the latest event `version` for edits, show configuration, submissions and decisions. A stale version returns 409. Send UTC timestamps ending in `Z` and one positive price per section. Close sales at least five minutes before the show. A failed change rolls back the whole transaction.
 
 To keep seat references stable, replace a layout only before configuring shows. For a revised layout, create another venue and move the draft show to it with its new section prices and blocked seat IDs. To repeat the tests without resetting your own catalog, run the following from `api/` on Java 21. The tests create and clean up isolated fixtures.
 
 ```sh
-./mvnw -o -B -ntp -Dtest=CatalogSchemaTests,CatalogHttpTests,DemoCatalogTests test
+./mvnw -o -B -ntp -Dtest=CatalogSchemaTests,CatalogHttpTests,DemoCatalogTests,ModerationHttpTests test
 ```
 
 ## Run the browser and API tests
@@ -114,7 +130,17 @@ npx playwright install chromium --only-shell --no-remove
 npm run test:e2e
 ```
 
-The test command runs `npm run build` to type-check and bundle the app, starts a local preview on **4173**, then stops that preview after 12 tests. The real API must be available. Separate tests simulate network failure, error responses, malformed data and a stalled request. Failure screenshots stay in `tests/e2e/test-results/`.
+The test command type-checks and bundles the app, starts a local preview on **4173**, then stops that preview. The real API must be available. The default run covers 13 checks and skips four staff flows. Failure screenshots stay in `tests/e2e/test-results/`.
+
+For **all 17 browser tests**, run the API with the local profile. In a second zsh terminal at the root, provide the same private demo password to Playwright. This exercise creates a fictional venue and event with unique names and publishes the event in the local demo. Use a disposable local database for a clean demonstration.
+
+```sh
+read -rs 'demo_password?Local demo password ' && echo
+RESERVEX_DEMO_PASSWORD="$demo_password" npm run test:e2e
+unset demo_password
+```
+
+The [staff tests](tests/e2e/moderation.spec.ts) use separate signed-in browser sessions for the decision cycle. The interrupted save and empty queue checks use simulated responses.
 
 To test the API directly, run the [Bruno collection](tests/bruno/) in order with cookies enabled. The [accounts folder](tests/bruno/accounts/) creates a random fictional customer and a temporary password in memory. It checks registration, login, allowed and denied reads, logout and the signed-out response. The browser and Bruno tests create disposable customers in the database used by the running API. Only run these against a local demo. They never delete existing accounts.
 
@@ -167,7 +193,7 @@ If a later build cannot connect, repeat step 1. Keep applied migration files unc
 
 The local project notes include `STATUS.md` for progress, `LEARNING.md` for walkthroughs and `INTERVIEW.md` for practice. The original Stitch prototypes live separately under `.stitch/`.
 
-Next, M3B covers organizer and administrator screens, submission and moderation. Public discovery follows in M3C.
+Next, M3C covers public discovery, shareable filters and show selection.
 
 ## Check the local setup on macOS
 

@@ -111,11 +111,12 @@ function Account({ workspace }: { workspace: string | null }) {
           const { name, Icon } = workspaceDetails[role]
           return (
             <li key={role}>
-              <Link to={'/account?workspace=' + role} aria-current={active === role ? 'page' : undefined}
+              <Link to={role === 'ORGANIZER' ? '/organizer' : role === 'ADMIN' ? '/admin/events' : '/account?workspace=CUSTOMER'}
+                aria-current={role === 'CUSTOMER' && active === role ? 'page' : undefined}
                 className="flex min-h-16 items-center gap-3 rounded-lg border border-line p-3 font-semibold hover:border-primary aria-[current=page]:border-primary aria-[current=page]:bg-tint">
                 <Icon aria-hidden="true" className="text-primary" size={22} />
                 {name}
-                {role === active ? (
+                {role === 'CUSTOMER' && role === active ? (
                   <span className="ml-auto flex items-center gap-1 text-sm text-primary">
                     <CircleCheck aria-hidden="true" size={16} /> Active
                   </span>

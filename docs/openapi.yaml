@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: ReserveX local API
-  version: 1.2.0
+  version: 1.3.0
 servers:
   - url: http://127.0.0.1:8080
 paths:
@@ -349,6 +349,94 @@ paths:
         '409': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
         '503': { $ref: '#/components/responses/Retry' }
+  /api/v1/organizer/events/{id}/submit:
+    post:
+      operationId: submitEvent
+      summary: Check the owned draft and send all shows to review
+      security: [{ session: [], csrf: [] }]
+      parameters:
+        - $ref: '#/components/parameters/ObjectId'
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Submission' }
+      responses:
+        '200':
+          description: New state and incremented event version.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Event' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Retry' }
+  /api/v1/admin/events:
+    get:
+      operationId: pendingReviews
+      summary: List pending reviews with organizer names and show counts
+      security: [{ session: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Private review information.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReviewPage' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Retry' }
+  /api/v1/admin/events/{id}:
+    get:
+      operationId: previewReview
+      summary: Preview a submission or completed decision including schedule conflicts
+      security: [{ session: [] }]
+      parameters:
+        - $ref: '#/components/parameters/ObjectId'
+      responses:
+        '200':
+          description: Private review information.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReviewPreview' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Retry' }
+  /api/v1/admin/events/{id}/review:
+    post:
+      operationId: reviewEvent
+      summary: Approve all shows together or return the event with a reason
+      security: [{ session: [], csrf: [] }]
+      parameters:
+        - $ref: '#/components/parameters/ObjectId'
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReviewInput' }
+      responses:
+        '200':
+          description: New state and incremented event version.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReviewPreview' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Retry' }
 components:
   securitySchemes:
     session:
@@ -383,6 +471,50 @@ components:
       schema: { type: string, format: uri }
       description: The browser supplies its own origin. Local clients use the loopback API origin.
   schemas:
+    Submission:
+      type: object
+      description: Only an owned draft with at least one fully priced show can enter review.
+      additionalProperties: false
+      required: [version]
+      properties:
+        version: { type: integer, format: int64, minimum: 0 }
+    ReviewInput:
+      type: object
+      description: Supply the reviewed event version. A nonblank reason is required for either decision. Organizers cannot review their own events.
+      additionalProperties: false
+      required: [version, decision, reason]
+      properties:
+        version: { type: integer, format: int64, minimum: 0 }
+        decision: { type: string, enum: [APPROVE, REJECT] }
+        reason: { type: string, minLength: 1, maxLength: 1000 }
+    ReviewPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/PendingReview' } }
+        nextCursor: { type: string, nullable: true }
+    PendingReview:
+      type: object
+      additionalProperties: false
+      required: [id, title, category, organizer, showCount]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        category: { type: string }
+        organizer: { type: string }
+        showCount: { type: integer, minimum: 0 }
+    ReviewPreview:
+      type: object
+      description: DRAFT is hidden. Conflict IDs belong to this event. Approval rechecks all venues and inventory under locks.
+      additionalProperties: false
+      required: [event, organizer, ownEvent, organizerActive, conflictShowIds]
+      properties:
+        event: { $ref: '#/components/schemas/Event' }
+        organizer: { type: string }
+        ownEvent: { type: boolean }
+        organizerActive: { type: boolean }
+        conflictShowIds: { type: array, items: { type: string, format: uuid } }
     SeatInput:
       type: object
       description: The label is rowLabel followed by seatNo. Use a new segment across an aisle and leave a gap in x.
@@ -482,6 +614,7 @@ components:
         description: { type: string, minLength: 1, maxLength: 5000 }
     EventEdit:
       type: object
+      description: Saving a rejected listing returns it to DRAFT. The most recent review note remains visible.
       additionalProperties: false
       required: [title, slug, category, description, version]
       properties:
@@ -500,8 +633,12 @@ components:
     EventSummary:
       type: object
       additionalProperties: false
-      required: [id, title, status, version]
+      required: [id, title, status, version, category, showCount, nextShow, timezone]
       properties:
+        category: { type: string }
+        showCount: { type: integer, minimum: 0 }
+        nextShow: { type: string, format: date-time, nullable: true }
+        timezone: { type: string, nullable: true }
         id: { type: string, format: uuid }
         title: { type: string, minLength: 1, maxLength: 150 }
         status: { type: string, enum: [DRAFT, REVIEW, APPROVED, REJECTED, ARCHIVED] }
@@ -557,8 +694,11 @@ components:
     Show:
       type: object
       additionalProperties: false
-      required: [id, venueId, startsAt, endsAt, salesOpenAt, salesCloseAt, status, seats]
+      required: [id, venueId, venueName, city, timezone, startsAt, endsAt, salesOpenAt, salesCloseAt, status, seats]
       properties:
+        venueName: { type: string }
+        city: { type: string }
+        timezone: { type: string }
         id: { type: string, format: uuid }
         venueId: { type: string, format: uuid }
         startsAt: { $ref: '#/components/schemas/UtcTime' }
@@ -571,8 +711,9 @@ components:
       type: object
       description: id identifies the offer for this performance. seatId identifies a physical position shared across performances.
       additionalProperties: false
-      required: [id, seatId, sectionId, label, pricePaise, blocked]
+      required: [id, seatId, sectionId, sectionName, label, pricePaise, blocked]
       properties:
+        sectionName: { type: string }
         id: { type: string, format: uuid }
         seatId: { type: string, format: uuid }
         sectionId: { type: string, format: uuid }

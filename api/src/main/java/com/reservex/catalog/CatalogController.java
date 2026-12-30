@@ -23,11 +23,13 @@ class CatalogController {
     private final Accounts accounts;
     private final Venues venues;
     private final Events events;
+    private final Moderation moderation;
 
-    CatalogController(Accounts accounts, Venues venues, Events events) {
+    CatalogController(Accounts accounts, Venues venues, Events events, Moderation moderation) {
         this.accounts = accounts;
         this.venues = venues;
         this.events = events;
+        this.moderation = moderation;
     }
 
     // Resolved before request binding. A URL parameter or JSON field cannot supply the owner.
@@ -87,6 +89,12 @@ class CatalogController {
     Events.Configured createShow(@ModelAttribute("organizer") UUID owner, @PathVariable UUID id,
             @Valid @RequestBody Shows.Input input) {
         return events.addShow(owner, id, input);
+    }
+
+    @PostMapping("/events/{id}/submit")
+    Events.Detail submit(@ModelAttribute("organizer") UUID owner, @PathVariable UUID id,
+            @Valid @RequestBody Moderation.Submission input) {
+        return moderation.submit(owner, id, input.version());
     }
 
     @PatchMapping("/shows/{id}")

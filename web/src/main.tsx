@@ -4,7 +4,13 @@ import { Header } from './Header'
 import { AccountPage } from './account/AccountPage'
 import { AuthPage } from './account/AuthPage'
 import { StatusPage } from './status/StatusPage'
+import { Workspace } from './staff/Workspace'
+import { EventList, NewEvent, OrganizerDetail } from './staff/Organizer'
+import { Schedule } from './staff/Schedule'
+import { Venues } from './staff/Venues'
+import { Queue, ReviewPage } from './staff/Review'
 import './styles.css'
+import './staff/staff.css'
 
 createRoot(document.getElementById('root')!).render(
   <BrowserRouter>
@@ -14,6 +20,18 @@ createRoot(document.getElementById('root')!).render(
       <Route path="/login" element={<AuthPage key="login" register={false} />} />
       <Route path="/register" element={<AuthPage key="register" register />} />
       <Route path="/account" element={<AccountPage />} />
+      <Route path="/organizer" element={<Workspace role="ORGANIZER" />}>
+        <Route index element={<EventList />} />
+        <Route path="events/new" element={<NewEvent />} />
+        <Route path="events/:id" element={<OrganizerDetail />} />
+        <Route path="events/:id/shows" element={<Schedule />} />
+        <Route path="venues" element={<Venues />} />
+      </Route>
+      <Route path="/admin" element={<Workspace role="ADMIN" />}>
+        <Route index element={<Navigate to="/admin/events" replace />} />
+        <Route path="events" element={<Queue />} />
+        <Route path="events/:id" element={<ReviewPage />} />
+      </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   </BrowserRouter>,

@@ -1,10 +1,12 @@
 import { workspaces } from './api'
 
-// Only destinations implemented in M2 can be opened after sign-in.
-const allowed = new Set(['/', '/account', ...workspaces.map(role => '/account?workspace=' + role)])
+const allowed = new Set(['/', '/account', '/organizer', '/organizer/venues', '/organizer/events/new',
+  '/admin', '/admin/events', ...workspaces.map(role => '/account?workspace=' + role)])
+const id = '[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}'
+const staffPage = new RegExp('^(?:/organizer/events/' + id + '(?:/shows(?:[?]edit=' + id + ')?)?|/admin/events/' + id + ')$')
 
 export function destination(value: string | null) {
-  return value && allowed.has(value) ? value : '/account'
+  return value && (allowed.has(value) || staffPage.test(value)) ? value : '/account'
 }
 
 export function authLink(page: 'login' | 'register', next: string) {

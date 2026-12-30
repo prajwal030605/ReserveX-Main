@@ -20,14 +20,16 @@ const messages: Record<string, string> = {
   ACCOUNT_INACTIVE: 'This account is no longer active. You have been signed out.',
 }
 
-async function request(path: string, options: RequestInit = {}) {
+export async function request(path: string, options: RequestInit = {}) {
   const response = await fetch('/api/v1' + path, {
     cache: 'no-store', signal: AbortSignal.timeout(12_000), ...options,
   })
   if (!response.ok) {
     const body = await response.json().catch(() => null)
     const code = typeof body?.code === 'string' ? body.code : 'UNAVAILABLE'
-    throw new AccountError(code, messages[code] ?? 'Account services are unavailable. Try again shortly.')
+    const staff = path.startsWith('/organizer/') || path.startsWith('/admin/')
+    const details = staff && typeof body?.detail === 'string' ? body.detail : messages[code]
+    throw new AccountError(code, details ?? 'Service unavailable. Try again shortly.')
   }
   return response
 }
@@ -38,7 +40,7 @@ export function explain(error: unknown) {
 
 // Tokens live only in memory. Always request a fresh one after authentication changes.
 let csrf: string | undefined
-async function refreshToken() {
+export async function refreshToken() {
   const response = await request('/auth/csrf')
   const body = await response.json()
   if (typeof body?.token !== 'string' || !body.token) throw new Error('Missing token')

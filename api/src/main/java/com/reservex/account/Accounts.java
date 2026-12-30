@@ -76,10 +76,18 @@ public class Accounts implements UserDetailsService {
     }
 
     public UUID requireOrganizer(String email) {
+        return requireRole(email, "ORGANIZER");
+    }
+
+    public UUID requireAdmin(String email) {
+        return requireRole(email, "ADMIN");
+    }
+
+    private UUID requireRole(String email, String role) {
         Profile profile = current(email);
-        if (!profile.roles().contains("ORGANIZER")) {
+        if (!profile.roles().contains(role)) {
             throw new ApiFailure(HttpStatus.FORBIDDEN, "WORKSPACE_FORBIDDEN",
-                    "Sign in with an organizer account.");
+                    "Your account does not have access to this workspace.");
         }
         return profile.id();
     }
