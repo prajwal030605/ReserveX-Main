@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: ReserveX local API
-  version: 1.8.0
+  version: 1.9.0
 servers:
   - url: http://127.0.0.1:8080
 paths:
@@ -297,6 +297,7 @@ paths:
       description: |
         A release that reaches the deadline while waiting for locks expires the full group and returns 410.
         Repeated requests for an expired order cannot change seats acquired by a later customer.
+        A confirmed booking cannot be released as a hold and returns 409 NOT_A_HOLD.
       security: [{ session: [], csrf: [] }]
       parameters:
         - $ref: '#/components/parameters/Origin'
@@ -360,7 +361,11 @@ paths:
     get:
       operationId: readPayment
       summary: Read the current simulated attempt, even after the hold expires
-      description: Only the owning customer can poll. SUCCEEDED records a simulated capture. Booking confirmation is separate.
+      description: |
+        Only the owning customer can poll. SUCCEEDED describes the simulated charge.
+        Use bookingRef to identify a confirmed purchase. An unapplied capture can have
+        refundStatus instead, even after the seats have been sold to somebody else.
+        While PENDING, keep polling this ID and do not submit a second payment.
       security: [{ session: [] }]
       responses:
         '200':
@@ -850,6 +855,13 @@ components:
         amountPaise: { type: integer, format: int64, minimum: 1 }
         currency: { type: string, enum: [INR] }
         status: { type: string, enum: [PENDING, SUCCEEDED, FAILED] }
+        bookingRef:
+          type: string
+          description: Present only on a read of the payment applied to this booking.
+        refundStatus:
+          type: string
+          enum: [QUEUED, PROCESSING, SUCCEEDED, FAILED]
+          description: Present when this capture has a refund record.
     Submission:
       type: object
       description: Only an owned draft with at least one fully priced show can enter review.

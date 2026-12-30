@@ -4,6 +4,7 @@ import java.sql.Timestamp;
 import java.util.List;
 import java.util.UUID;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.reservex.db.ShortTransactions;
 import com.reservex.http.ApiFailure;
 import org.springframework.http.HttpStatus;
@@ -13,7 +14,9 @@ import tools.jackson.databind.ObjectMapper;
 
 @Service
 class PaymentAttempts {
-    record Receipt(UUID paymentId, UUID orderId, long amountPaise, String currency, String status) {}
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record Receipt(UUID paymentId, UUID orderId, long amountPaise, String currency, String status,
+                   String bookingRef, String refundStatus) {}
     record Accepted(Receipt receipt, boolean fresh) {}
     private record Order(String status, Timestamp expires, long total, String currency) {}
     private record Result(Receipt receipt, String conflict) {}
@@ -31,11 +34,13 @@ class PaymentAttempts {
 
     Receipt read(UUID customer, UUID payment) {
         var receipts = db.query("""
-                SELECT p.id, p.order_id, p.amount_paise, p.currency, p.status
+                SELECT p.id, p.order_id, p.amount_paise, p.currency, p.status,
+                       CASE WHEN p.applied_at IS NOT NULL THEN o.booking_ref END, r.status
                 FROM payments p JOIN orders o ON o.id = p.order_id
+                LEFT JOIN refunds r ON r.payment_id = p.id
                 WHERE p.id = ? AND o.customer_id = ?
                 """, (rs, row) -> new Receipt(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class),
-                rs.getLong(3), rs.getString(4), rs.getString(5)), payment, customer);
+                rs.getLong(3), rs.getString(4), rs.getString(5), rs.getString(6), rs.getString(7)), payment, customer);
         if (receipts.isEmpty()) {
             throw new ApiFailure(HttpStatus.NOT_FOUND, "PAYMENT_NOT_FOUND", "Check the payment reference.");
         }
@@ -99,6 +104,7 @@ class PaymentAttempts {
                 SELECT status, expires_at, total_paise, currency FROM orders WHERE id = ? FOR UPDATE
                 """, (rs, row) -> new Order(rs.getString(1), rs.getTimestamp(2), rs.getLong(3), rs.getString(4)), id);
         if ("EXPIRED".equals(order.status())) throw expired();
+        if ("CONFIRMED".equals(order.status())) return new Result(null, "PAYMENT_SUCCEEDED");
         if (!"HELD".equals(order.status())) {
             throw new ApiFailure(HttpStatus.CONFLICT, "NOT_A_HOLD", "Choose an active hold.");
         }
@@ -130,10 +136,10 @@ class PaymentAttempts {
                 INSERT INTO outbox_events (topic, aggregate_id, dedupe_key, payload)
                 VALUES ('PAYMENT_REQUESTED', ?, ?, jsonb_build_object('schemaVersion', 1, 'aggregateId', ?::uuid))
                 """, payment, "PAYMENT_REQUESTED/" + payment, payment);
-        return new Result(new Receipt(payment, id, order.total(), order.currency(), "PENDING"), null);
+        return new Result(new Receipt(payment, id, order.total(), order.currency(), "PENDING", null, null), null);
     }
 
-    private static boolean matchesTotal(List<Long> prices, long remaining) {
+    static boolean matchesTotal(List<Long> prices, long remaining) {
         if (prices.isEmpty() || prices.size() > 6) return false;
         for (long price : prices) {
             if (price <= 0 || price > remaining) return false;

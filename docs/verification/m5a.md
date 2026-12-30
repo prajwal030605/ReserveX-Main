@@ -1,5 +1,7 @@
 # M5A · Simulated payment attempts
 
+This records the behavior at [M5A](https://github.com/prajwal030605/ReserveX-Main/commit/7556a61c7a5bab49064b3f440dba25150ad98d6f). For the current Bruno sequence and booking behavior, see [M5B](m5b.md).
+
 Local run on 30 December 2026 with Java 21, PostgreSQL 17.12 and fictional accounts. No payment credentials or external payment service.
 
 ## Reproduce a retry

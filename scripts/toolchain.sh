@@ -60,7 +60,7 @@ if [[ "${1:-check}" == test-holds ]]; then
   JAVA_HOME=$(/usr/libexec/java_home -F -v 21) || fail "Install an OpenJDK 21 JDK."
   export JAVA_HOME
   cd api
-  ./mvnw -B -ntp -Dreservex.test.colima=true -Dtest=ReservationIT,HoldExpiryIT,ExpiryWorkerIT,PaymentIT \
+  ./mvnw -B -ntp -Dreservex.test.colima=true -Dtest=ReservationIT,HoldExpiryIT,ExpiryWorkerIT,PaymentIT,PaymentRecoveryIT \
     -Dreservex.test.buyers="${RESERVEX_TEST_BUYERS:-100}" test
   [[ -z "$(docker ps -aq --filter label=reservex.test=holds)" ]] || fail "Check the test container cleanup."
   exit 0
@@ -105,6 +105,19 @@ if [[ "${1:-check}" == db-* ]]; then
   export RESERVEX_APP_PASSWORD RESERVEX_MIGRATION_PASSWORD
   "${db[@]}" exec -T -e RESERVEX_APP_PASSWORD -e RESERVEX_MIGRATION_PASSWORD postgres \
     psql -X -v ON_ERROR_STOP=1 -U postgres -d reservex < infra/bootstrap.sql
+  # The ticket key must survive API restarts. Never silently replace a key for issued tickets.
+  ticket_key="$secrets/reservex.tickets.signing-key"
+  if [[ ! -e "$ticket_key" ]]; then
+    query=("${db[@]}" exec -T postgres psql -X -qAt -v ON_ERROR_STOP=1 -U postgres -d reservex)
+    table=$("${query[@]}" -c "SELECT to_regclass('reservex.tickets')")
+    if [[ -n "$table" ]]; then
+      issued=$("${query[@]}" -c "SELECT EXISTS (SELECT FROM reservex.tickets)")
+      [[ "$issued" == f ]] || fail "Restore the original ticket signing key before starting the API."
+    fi
+    openssl rand -hex 32 | tr -d '\n' > "$scratch/ticket-key"
+    cp -n "$scratch/ticket-key" "$ticket_key"
+  fi
+  grep -Eq '^[[:xdigit:]]{64}$' "$ticket_key" || fail "Invalid local ticket signing key."
   echo "ReserveX development and test databases are ready."
   exit 0
 fi

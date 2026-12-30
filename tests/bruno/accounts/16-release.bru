@@ -1,5 +1,5 @@
 meta {
-  name: Release both seats
+  name: Refuse to release a confirmed booking
   type: http
   seq: 16
 }
@@ -20,7 +20,8 @@ script:pre-request {
 }
 
 tests {
-  test("The customer releases the complete group", () => {
-    expect(res.status).to.equal(204);
+  test("Confirmed seats cannot be released as a hold", () => {
+    expect(res.status).to.equal(409);
+    expect(res.body.code).to.equal("NOT_A_HOLD");
   });
 }

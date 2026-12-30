@@ -1,5 +1,5 @@
 meta {
-  name: Read the simulated capture
+  name: Read the booking reference
   type: http
   seq: 15
 }
@@ -21,5 +21,7 @@ tests {
     expect(res.body.orderId).to.equal(bru.getVar("heldOrder"));
     expect(res.body.amountPaise).to.equal(Number(bru.getVar("total")));
     expect(res.body.status).to.equal("SUCCEEDED");
+    expect(res.body.bookingRef).to.match(/^RX-[a-f0-9-]{36}$/);
+    expect(res.body).not.to.have.property("refundStatus");
   });
 }

@@ -78,6 +78,8 @@ public abstract class HoldHttpFixture {
         registry.add("spring.datasource.password", () -> app);
         registry.add("spring.flyway.password", () -> migrator);
         registry.add("reservex.demo.password", () -> PASSWORD);
+        String key = (UUID.randomUUID().toString() + UUID.randomUUID()).replace("-", "");
+        registry.add("reservex.tickets.signing-key", () -> key);
     }
 
     @Autowired protected JdbcTemplate db;

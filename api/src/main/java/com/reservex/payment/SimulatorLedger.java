@@ -4,6 +4,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.util.List;
+import java.util.Optional;
 
 import com.reservex.db.ShortTransactions;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -58,7 +59,12 @@ class SimulatorLedger {
     }
 
     Entry lookup(String key) {
-        return db.queryForObject("SELECT * FROM simulator_operations WHERE operation_key = ?", this::entry, key);
+        return find(key).orElseThrow();
+    }
+
+    Optional<Entry> find(String key) {
+        return db.query("SELECT * FROM simulator_operations WHERE operation_key = ?", this::entry, key)
+                .stream().findFirst();
     }
 
     List<Entry> settleDue() {

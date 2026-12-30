@@ -21,12 +21,14 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @TestPropertySource(properties = {
         "reservex.expiry.enabled=false",
+        "reservex.delivery.enabled=false",
         "reservex.simulator.scenario=DUPLICATE_SUCCESS"
 })
 class PaymentIT extends HoldHttpFixture {
     @Autowired PaymentAttempts attempts;
     @Autowired SimulatorLedger ledger;
     @Autowired PaymentCallbacks callbacks;
+    @Autowired DeliveryQueue queue;
 
     private Reply pay(Session customer, UUID order, String key) throws Exception {
         return send(customer, "POST", "/payments", Map.of("orderId", order), key);
@@ -35,7 +37,7 @@ class PaymentIT extends HoldHttpFixture {
     private PaymentDispatch dispatch(Scenario scenario) {
         var env = new MockEnvironment().withProperty("reservex.simulator.scenario", scenario.name());
         env.setActiveProfiles("local");
-        return new PaymentDispatch(db, ledger, callbacks, env);
+        return new PaymentDispatch(db, ledger, callbacks, queue, env);
     }
 
     private int count(String query, UUID id) {
@@ -66,17 +68,27 @@ class PaymentIT extends HoldHttpFixture {
         assertEquals("PAYMENT_SUCCEEDED", pay(owner, order, "again").expect(409).get("code").asString());
         var latest = send(owner, "GET", "/payments/" + payment, null, null).expect(200);
         assertEquals("SUCCEEDED", latest.get("status").asString());
-        assertEquals(5, latest.size());
+        assertEquals("CONFIRMED", status(order));
+        assertFalse(latest.get("bookingRef").asString().isBlank());
         assertSingleAttempt(order);
-        assertEquals(1, count("SELECT count(*) FROM payment_events WHERE payment_id = ? AND disposition='RECEIVED'", payment));
+        assertEquals(1, count("SELECT count(*) FROM payment_events WHERE payment_id = ? AND disposition='APPLIED'", payment));
         assertEquals(1, count("""
                 SELECT count(*) FROM payment_events WHERE payment_id = ? AND disposition='DUPLICATE_EFFECT'
                 """, payment));
         assertEquals(1, count("SELECT count(*) FROM outbox_events WHERE aggregate_id = ? AND attempts = 1", payment));
-        assertEquals(0, count("SELECT count(*) FROM payments WHERE order_id = ? AND applied_at IS NOT NULL", order));
+        assertEquals(1, count("SELECT count(*) FROM payments WHERE order_id = ? AND applied_at IS NOT NULL", order));
+        assertEquals(2, count("""
+                SELECT count(DISTINCT t.ticket_ref) FROM tickets t JOIN order_seats a ON a.id = t.order_seat_id
+                JOIN orders o ON o.id = a.order_id JOIN payments p ON p.order_id = o.id
+                WHERE o.id = ? AND a.released_at IS NULL AND t.status = 'VALID'
+                  AND t.created_at = o.confirmed_at AND p.applied_at = o.confirmed_at AND p.settled_at = o.confirmed_at
+                """, order));
+        assertEquals(1, count("SELECT count(*) FROM outbox_events WHERE aggregate_id = ? AND topic = 'BOOKING_CONFIRMED'", order));
         var original = send(owner, "GET", "/reservations/" + order, null, null).expect(200);
-        assertEquals("HELD", original.get("status").asString());
+        assertEquals("CONFIRMED", original.get("status").asString());
         assertEquals(held.get("expiresAt"), original.get("expiresAt"));
+        send(owner, "DELETE", "/reservations/" + order, null, null).expect(409);
+        System.out.println("T06 same receipt, changed input refused, one applied capture and two distinct tickets");
     }
 
     @Test
@@ -224,6 +236,7 @@ class PaymentIT extends HoldHttpFixture {
         assertEquals("PENDING", attempts.read(owner.user(), id).status());
         assertEquals(0, count("SELECT count(*) FROM simulator_operations WHERE operation_key = 'charge/' || ?", id));
         assertEquals(1, count("SELECT count(*) FROM outbox_events WHERE aggregate_id = ? AND status = 'READY'", id));
+        db.update("UPDATE outbox_events SET available_at = now() WHERE aggregate_id = ?", id);
         dispatch(Scenario.SUCCESS).send(id);
         assertEquals("SUCCEEDED", attempts.read(owner.user(), id).status());
         assertSingleAttempt(order);
@@ -332,7 +345,7 @@ class PaymentIT extends HoldHttpFixture {
         callbacks.receive(new PaymentCallbacks.Message(ref + "/4", ref, entry.amount(), "INR", "FAILED"));
         assertEquals("SUCCEEDED", attempts.read(owner.user(), id).status());
         assertEquals(4, count("SELECT count(*) FROM payment_events WHERE payment_id = ? AND disposition = 'REVIEW'", id));
-        assertEquals(1, count("SELECT count(*) FROM payment_events WHERE payment_id = ? AND disposition = 'RECEIVED'", id));
+        assertEquals(1, count("SELECT count(*) FROM payment_events WHERE payment_id = ? AND disposition = 'APPLIED'", id));
     }
 
     @Test
@@ -369,6 +382,7 @@ class PaymentIT extends HoldHttpFixture {
                 SELECT count(*) FROM tickets t JOIN order_seats a ON a.id = t.order_seat_id WHERE a.order_id = ?
                 """, order));
         assertEquals("SUCCEEDED", send(first, "GET", "/payments/" + id, null, null).expect(200).get("status").asString());
+        assertEquals(1, count("SELECT count(*) FROM refunds WHERE payment_id = ? AND reason = 'LATE_CAPTURE'", id));
     }
 
     @Test
@@ -377,7 +391,7 @@ class PaymentIT extends HoldHttpFixture {
         var order = timedHold(owner, 60000, seat("A5"));
         var id = attempts.start(owner.user(), order, "a").receipt().paymentId();
         var env = new MockEnvironment().withProperty("reservex.simulator.scenario", "FAILURE");
-        new PaymentDispatch(db, ledger, callbacks, env).send(id);
+        new PaymentDispatch(db, ledger, callbacks, queue, env).send(id);
         assertEquals("SUCCEEDED", attempts.read(owner.user(), id).status());
     }
 
