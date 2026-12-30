@@ -39,6 +39,11 @@ class Discovery {
                        min(ss.price_paise) FILTER (WHERE ss.price_paise BETWEEN :minimum AND :maximum) AS offer
                 FROM show_seats ss JOIN seats s ON s.id = ss.seat_id
                 WHERE ss.show_id = h.id AND NOT ss.blocked
+                  AND NOT EXISTS (
+                      SELECT 1 FROM order_seats a JOIN orders o ON o.id = a.order_id
+                      WHERE a.show_seat_id = ss.id AND a.released_at IS NULL
+                        AND (o.status = 'CONFIRMED' OR (o.status = 'HELD' AND o.expires_at > statement_timestamp()))
+                  )
             ) inventory
             WHERE e.status = 'APPROVED' AND h.status = 'PUBLISHED' AND h.starts_at > statement_timestamp()
               AND v.archived_at IS NULL

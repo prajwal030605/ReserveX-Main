@@ -1,0 +1,26 @@
+meta {
+  name: Release both seats
+  type: http
+  seq: 12
+}
+
+delete {
+  url: {{baseUrl}}/api/v1/reservations/{{heldOrder}}
+  body: none
+  auth: none
+}
+
+headers {
+  Origin: {{baseUrl}}
+  X-CSRF-TOKEN: {{csrf}}
+}
+
+script:pre-request {
+  if (!bru.getVar("heldOrder")) bru.runner.skipRequest();
+}
+
+tests {
+  test("The customer releases the complete group", () => {
+    expect(res.status).to.equal(204);
+  });
+}

@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.UUID;
 
 import com.reservex.http.ApiFailure;
+import com.reservex.http.Page;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;

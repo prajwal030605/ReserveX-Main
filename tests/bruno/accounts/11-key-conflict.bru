@@ -1,0 +1,35 @@
+meta {
+  name: Reject a changed group with the original key
+  type: http
+  seq: 11
+}
+
+post {
+  url: {{baseUrl}}/api/v1/reservations
+  body: json
+  auth: none
+}
+
+headers {
+  Origin: {{baseUrl}}
+  X-CSRF-TOKEN: {{csrf}}
+  Idempotency-Key: {{holdKey}}
+}
+
+body:json {
+  {
+    "showId": "{{demoShow}}",
+    "showSeatIds": ["{{a5}}"]
+  }
+}
+
+script:pre-request {
+  if (!bru.getVar("heldOrder")) bru.runner.skipRequest();
+}
+
+tests {
+  test("Changing the group requires a new key", () => {
+    expect(res.status).to.equal(409);
+    expect(res.body.code).to.equal("KEY_REUSED");
+  });
+}

@@ -75,10 +75,12 @@ class AccountSecurity {
                 .csrf(csrf -> csrf.csrfTokenRepository(tokens))
                 .addFilterBefore(new OriginCheck(origins, errors), CsrfFilter.class)
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.GET, "/api/v1/events", "/api/v1/events/{id}").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/events", "/api/v1/events/{id}",
+                                "/api/v1/shows/{id}/seats").permitAll()
                         .requestMatchers("/api/v1/health", "/api/v1/auth/csrf",
                                 "/api/v1/auth/register", "/api/v1/auth/login").permitAll()
                         .requestMatchers("/api/v1/me", "/api/v1/auth/logout", "/api/v1/organizer/**",
+                                "/api/v1/me/holds", "/api/v1/reservations", "/api/v1/reservations/{id}",
                                 "/api/v1/admin/events", "/api/v1/admin/events/**").authenticated()
                         .requestMatchers("/api/**").denyAll()
                         .anyRequest().permitAll())

@@ -38,14 +38,33 @@ case "${1:-check}" in
     colima stop reservex
     exit 0
     ;;
-  check|db-up|db-history|db-down) ;;
-  *) fail "Usage: $0 [start|check|stop|db-up|db-history|db-down]" ;;
+  check|db-up|db-history|db-down|test-holds) ;;
+  *) fail "Usage: $0 [start|check|stop|db-up|db-history|db-down|test-holds]" ;;
 esac
 
 compose=$(command -v docker-compose) || fail "Install the Homebrew docker-compose plugin."
 ln -s "$compose" "$DOCKER_CONFIG/cli-plugins/docker-compose"
 socket="$COLIMA_HOME/reservex/docker.sock"
 export DOCKER_HOST="unix://$socket"
+
+if [[ "${1:-check}" == test-holds ]]; then
+  # Lima forwards just one loopback port. Never interrupt Compose to take it.
+  [[ -S "$socket" ]] || fail "Run scripts/toolchain.sh start first."
+  [[ -z "$(docker ps -q --filter publish=15432)" ]] || fail "Port 15432 is in use. Stop the ReserveX DB first."
+  if lsof -nP -iTCP:15432 -sTCP:LISTEN >/dev/null; then
+    fail "Port 15432 is in use. Stop the ReserveX DB first."
+  fi
+  # The cleanup sidecar would require a second forwarded port. JUnit closes this one-off container.
+  export TESTCONTAINERS_RYUK_DISABLED=true
+  export TESTCONTAINERS_HOST_OVERRIDE=127.0.0.1
+  JAVA_HOME=$(/usr/libexec/java_home -F -v 21) || fail "Install an OpenJDK 21 JDK."
+  export JAVA_HOME
+  cd api
+  ./mvnw -B -ntp -Dreservex.test.colima=true -Dtest=ReservationIT \
+    -Dreservex.test.buyers="${RESERVEX_TEST_BUYERS:-100}" test
+  [[ -z "$(docker ps -aq --filter label=reservex.test=holds)" ]] || fail "Check the test container cleanup."
+  exit 0
+fi
 
 if [[ "${1:-check}" == db-* ]]; then
   [[ -S "$socket" ]] || fail "ReserveX Docker is unavailable. Run scripts/toolchain.sh start and retry."

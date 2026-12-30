@@ -1,8 +1,10 @@
 package com.reservex.http;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.UUID;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
@@ -19,12 +21,13 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import tools.jackson.databind.ObjectMapper;
 
-@RestControllerAdvice(basePackages = {"com.reservex.account", "com.reservex.catalog"})
+@RestControllerAdvice(basePackages = {"com.reservex.account", "com.reservex.catalog", "com.reservex.reservation"})
 public class ApiErrors {
     private static final Logger log = LoggerFactory.getLogger(ApiErrors.class);
     private final ObjectMapper json;
 
-    private record Problem(int status, String title, String code, String detail, UUID requestId) {}
+    private record Problem(int status, String title, String code, String detail, UUID requestId,
+                           @JsonInclude(JsonInclude.Include.NON_EMPTY) List<UUID> conflictingSeatIds) {}
 
     ApiErrors(ObjectMapper json) {
         this.json = json;
@@ -32,7 +35,7 @@ public class ApiErrors {
 
     @ExceptionHandler(ApiFailure.class)
     void failed(ApiFailure failure, HttpServletResponse response) throws IOException {
-        send(response, failure.status, failure.code, failure.getMessage());
+        send(response, failure.status, failure.code, failure.getMessage(), failure.conflictingSeatIds);
     }
 
     @ExceptionHandler({MethodArgumentNotValidException.class, HttpMessageNotReadableException.class,
@@ -46,13 +49,21 @@ public class ApiErrors {
         boolean catalog = request.getRequestURI().startsWith("/api/v1/organizer/")
                 || request.getRequestURI().startsWith("/api/v1/events")
                 || request.getRequestURI().startsWith("/api/v1/admin/events");
-        send(response, HttpStatus.SERVICE_UNAVAILABLE,
-                catalog ? "CATALOG_UNAVAILABLE" : "ACCOUNT_SERVICE_UNAVAILABLE",
+        boolean reservations = request.getRequestURI().startsWith("/api/v1/reservations")
+                || request.getRequestURI().startsWith("/api/v1/shows/")
+                || request.getRequestURI().equals("/api/v1/me/holds");
+        String code = catalog ? "CATALOG_UNAVAILABLE" : "ACCOUNT_SERVICE_UNAVAILABLE";
+        send(response, HttpStatus.SERVICE_UNAVAILABLE, reservations ? "RESERVATIONS_UNAVAILABLE" : code,
                 "Service temporarily unavailable. Try again soon.");
     }
 
     public void send(HttpServletResponse response, HttpStatus status, String code, String detail) throws IOException {
-        var problem = new Problem(status.value(), status.getReasonPhrase(), code, detail, UUID.randomUUID());
+        send(response, status, code, detail, List.of());
+    }
+
+    private void send(HttpServletResponse response, HttpStatus status, String code, String detail,
+            List<UUID> conflicts) throws IOException {
+        var problem = new Problem(status.value(), status.getReasonPhrase(), code, detail, UUID.randomUUID(), conflicts);
         log.info("api requestId={} status={} code={}", problem.requestId(), status.value(), code);
         response.setStatus(status.value());
         response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);

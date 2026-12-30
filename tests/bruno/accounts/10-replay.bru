@@ -1,0 +1,36 @@
+meta {
+  name: Retry the same pair in reverse order
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{baseUrl}}/api/v1/reservations
+  body: json
+  auth: none
+}
+
+headers {
+  Origin: {{baseUrl}}
+  X-CSRF-TOKEN: {{csrf}}
+  Idempotency-Key: {{holdKey}}
+}
+
+body:json {
+  {
+    "showId": "{{demoShow}}",
+    "showSeatIds": ["{{a6}}", "{{a5}}"]
+  }
+}
+
+script:pre-request {
+  if (!bru.getVar("heldOrder")) bru.runner.skipRequest();
+}
+
+tests {
+  test("Retry preserves the order and deadline", () => {
+    expect(res.status).to.equal(201);
+    expect(res.body.orderId).to.equal(bru.getVar("heldOrder"));
+    expect(res.body.expiresAt).to.equal(bru.getVar("deadline"));
+  });
+}

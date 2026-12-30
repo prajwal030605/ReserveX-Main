@@ -1,0 +1,38 @@
+meta {
+  name: Find available A5 and A6
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{baseUrl}}/api/v1/shows/{{demoShow}}/seats
+  body: none
+  auth: none
+}
+
+script:pre-request {
+  if (!bru.getVar("demoShow")) bru.runner.skipRequest();
+}
+
+script:post-response {
+  const free = label => res.body.seats.find(s => s.label === label && s.state === "AVAILABLE");
+  const a5 = free("A5");
+  const a6 = free("A6");
+  if (a5 && a6) {
+    bru.setVar("a5", a5.id);
+    bru.setVar("a6", a6.id);
+    bru.setVar("total", a5.pricePaise + a6.pricePaise);
+    bru.setVar("holdKey", bru.interpolate("{{$randomUUID}}"));
+    bru.setVar("demoPair", "ready");
+  }
+}
+
+tests {
+  test("No customer details in public inventory", () => {
+    expect(res.status).to.equal(200);
+    for (const seat of res.body.seats) {
+      expect(seat).not.to.have.property("customerId");
+      expect(seat).not.to.have.property("orderId");
+    }
+  });
+}

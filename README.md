@@ -2,7 +2,7 @@
 
 ReserveX is an event booking project about a race between two buyers. Both can select A6. When they ask to hold it, only one should get the seat. If the other buyer requested A6 and A7 together, that buyer should get neither seat and a clear way to try again.
 
-**Current stage · M4A complete** — Organizers can set up venues, seats and priced performances. Admins can request changes or approve all shows together. Guests can [find an event](#find-an-event-without-signing-in), compare dates and share their choice. PostgreSQL now enforces [one owner per show seat](#test-the-seat-ownership-rule). Customers will be able to request holds in a later step.
+**Current stage · M4B complete** — Organizers can set up venues, seats and priced performances. Admins can request changes or approve shows. Guests can [find an event](#find-an-event-without-signing-in) and view live availability through the API. Customers can [hold or release a group](#hold-and-release-seats) through the API. Seat selection in the browser comes in M4D.
 
 [Discovery on desktop](docs/screenshots/discovery-desktop.png) · [Discovery on phone](docs/screenshots/discovery-phone.png) · [Filters](docs/screenshots/filters-phone.png) · [Show picker](docs/screenshots/event-detail-desktop.png) · [Phone details](docs/screenshots/event-detail-phone.png)
 
@@ -37,7 +37,7 @@ JAVA_HOME="$(/usr/libexec/java_home -F -v 21)" ./mvnw clean verify
 
 If your terminal already uses JDK 21, the two commands inside `api/` are `./mvnw clean verify` and `java -jar target/reservex-api-0.0.1-SNAPSHOT.jar`.
 
-Check for 130 tests with zero failures, errors or skips and `BUILD SUCCESS`. The Java tests use `reservex_test`. Schema checks roll back. HTTP and concurrency tests remove their own committed fixtures. The JAR uses `reservex`.
+Check for 130 tests with zero failures, errors or skips and `BUILD SUCCESS`. These Java tests use `reservex_test`. Schema checks roll back. HTTP and concurrency tests remove their own committed fixtures. The JAR uses `reservex`. The [15 Testcontainers checks](#run-the-reservation-integration-tests) run separately with Compose stopped.
 
 Flyway runs [V1 · identity](api/src/main/resources/db/migration/V1__users_and_roles.sql), [V2 · venues and catalog](api/src/main/resources/db/migration/V2__venues_and_catalog.sql), [V3 · shows and inventory](api/src/main/resources/db/migration/V3__shows_and_inventory.sql), [V4 · orders and allocations](api/src/main/resources/db/migration/V4__orders_and_allocations.sql) and [V5 · retries, queued work, notices and audit](api/src/main/resources/db/migration/V5__idempotency_outbox_notifications_and_audit.sql) in order. It skips versions already installed.
 
@@ -81,7 +81,7 @@ Try the same public API directly while the JAR runs.
 curl -fsS 'http://127.0.0.1:8080/api/v1/events?city=Delhi&q=Riverlight&category=CONCERT&minPaise=100000&maxPaise=250000'
 ```
 
-Follow `GET /api/v1/events/{id}` with the returned event ID. The [OpenAPI file](docs/openapi.yaml) documents the filters and fields. Each card uses the next matching show with sales still open or opening later. Price bounds apply to one unblocked seat in that show. Results sort by start and event ID. Keep the same search when passing `nextCursor` as `cursor` for the next page. Details also show closed sales until the performance starts. The browser uses five local [photos](web/public/events/) from the approved ReserveX Stitch designs.
+Follow `GET /api/v1/events/{id}` with the returned event ID. The [OpenAPI file](docs/openapi.yaml) documents the filters and fields. Each card uses the next matching show with sales still open or opening later. Price bounds apply to one available seat in that show. Results sort by start and event ID. Keep the same search when passing `nextCursor` as `cursor` for the next page. Details also show closed sales until the performance starts. The browser uses five local [photos](web/public/events/) from the approved ReserveX Stitch designs.
 
 ## Try accounts and permissions
 
@@ -151,7 +151,32 @@ With PostgreSQL running and Java 21 selected, run the 62 reservation checks from
 ./mvnw -o -B -ntp -Dtest=OrderSchemaTests,AllocationRaceTests,OperationsSchemaTests test
 ```
 
-[See the M4A verification record](docs/verification/m4a.md) for the two migration paths, recovery check and SQL query for duplicate owners. These tests exercise the database directly. Discovery still counts unblocked seats. Selecting a performance does not create a hold.
+[See the M4A verification record](docs/verification/m4a.md) for the two migration paths, recovery check and SQL query for duplicate owners.
+
+## Hold and release seats
+
+Use the [local demo](#optional-staff-demo) with a disposable catalog. Run [Bruno](tests/bruno/) in order with cookies enabled. The account requests register a synthetic customer. [Find the demo](tests/bruno/accounts/07-find-demo.bru) starts the reservation example. It finds Riverlight Hall, reads the public seating plan, holds A5 and A6 for ₹9,998, retries them in reverse order, checks a key conflict and releases both seats. Running the full sequence leaves the seat history in that local database.
+
+| Request under `/api/v1` | What to look for |
+| --- | --- |
+| `GET /shows/{id}/seats` | Use the performance-specific IDs from this response. States are AVAILABLE, BLOCKED, HELD or BOOKED. The API hides the occupant. |
+| `POST /reservations` | Send only `showId` and `showSeatIds` with a new `Idempotency-Key`. One to six distinct seats succeed together. A 201 response gives the price in paise, original deadline and a Location link. |
+| `GET /me/holds` and `GET /reservations/{id}` | Resume an open hold or follow the Location link for current status. Use the server time for the countdown. |
+| `DELETE /reservations/{id}` | Release every seat in the owned hold. Repeating the release returns 204 and leaves a later buyer untouched. |
+
+Every write needs the expected Origin and current session CSRF token. Retry a timeout with the same key. On `SEAT_CONFLICT` use `conflictingSeatIds` to identify the disputed seats. A changed selection needs a new key. Reads exclude active holds and confirmed seats from availability. Until M4C, an elapsed hold can still prevent a new allocation even when the read view shows the seat as available.
+
+## Run the reservation integration tests
+
+After the first local setup, leave the ReserveX VM running, stop the JAR and finish other database work. The dedicated VM forwards only one loopback port. The test command refuses to start while that port is occupied.
+
+```sh
+scripts/toolchain.sh db-down
+scripts/toolchain.sh test-holds
+scripts/toolchain.sh db-up
+```
+
+Testcontainers starts PostgreSQL 17.12 with its own storage, applies V1–V5 and removes the container on normal completion. The saved Compose volume is separate. Run `scripts/toolchain.sh db-up` to restore the development service even if a test fails. See [M4B results and optional race sizes](docs/verification/m4b.md) for T01–T03 and the duplicate-owner query.
 
 ## Run the browser and API tests
 
@@ -174,7 +199,7 @@ unset demo_password
 
 The [staff tests](tests/e2e/moderation.spec.ts) exercise submission, revision, approval and guest discovery in separate sessions. The [discovery tests](tests/e2e/discovery.spec.ts) include keyboard navigation, date and price matching, slow and failed reads, stale links and sales deadline refresh. The interruption, sold-out and deadline scenarios use controlled browser responses.
 
-Run [the Bruno collection](tests/bruno/) in order with cookies enabled. Its 13 checks cover readiness, customer signup and sign-in, access denial, logout, public browsing and invalid prices. The [accounts folder](tests/bruno/accounts/) creates a random fictional customer with a temporary password in memory. Browser and Bruno tests create data in the database used by the running API. They never delete existing accounts. See the [M3 verification record](docs/verification/m3.md) for the broader local checks and remaining limits.
+Run [the Bruno collection](tests/bruno/) in order with cookies enabled. With the demo pair available it runs 19 checks across 17 requests. An empty catalog runs 14 checks and skips five demo requests. The [accounts folder](tests/bruno/accounts/) uses a random fictional customer with a temporary password in memory. Browser and Bruno tests create data in the database used by the running API. They never delete existing accounts. See the [M3 verification record](docs/verification/m3.md) for earlier local checks.
 
 ## Verify recovery
 
@@ -210,7 +235,8 @@ If a later build cannot connect, repeat step 1. Keep applied migration files unc
 | --- | --- |
 | [api/src/main/](api/src/main/) | [Spring Boot entry point](api/src/main/java/com/reservex/ReserveXApplication.java) and [local settings](api/src/main/resources/application.properties). |
 | [api/src/test/](api/src/test/) | [PostgreSQL constraints and privileges](api/src/test/java/com/reservex/IdentitySchemaTests.java) and [HTTP tests](api/src/test/java/com/reservex/ReserveXApplicationTests.java). |
-| [api/src/test/java/com/reservex/reservation/](api/src/test/java/com/reservex/reservation/) | Order transitions, two buyers competing for a seat, replay records and durable work. |
+| [api/src/main/java/com/reservex/reservation/](api/src/main/java/com/reservex/reservation/) | Availability, order reads, hold requests, replay, release and bounded retries. |
+| [api/src/test/java/com/reservex/reservation/](api/src/test/java/com/reservex/reservation/) | Database rules and [authenticated reservation races](api/src/test/java/com/reservex/reservation/ReservationIT.java). |
 | [api/src/main/java/com/reservex/account/](api/src/main/java/com/reservex/account/) | Session security, registration, profile permissions and [account tests](api/src/test/java/com/reservex/account/AccountHttpTests.java). |
 | [api/src/main/java/com/reservex/catalog/](api/src/main/java/com/reservex/catalog/) | Venues, performances, inventory, moderation, [public search](api/src/main/java/com/reservex/catalog/Discovery.java) and [tests](api/src/test/java/com/reservex/catalog/). |
 | [api/src/main/java/com/reservex/http/](api/src/main/java/com/reservex/http/) | Shared error responses for accounts and organizer requests. |
@@ -228,7 +254,7 @@ If a later build cannot connect, repeat step 1. Keep applied migration files unc
 
 The local project notes include `STATUS.md` for progress, `LEARNING.md` for walkthroughs and `INTERVIEW.md` for practice. The original Stitch prototypes live separately under `.stitch/`.
 
-Next, M4B adds hold and release transactions. A request for one to six seats must succeed or fail as a group.
+Next, M4C will reclaim elapsed holds during normal requests and through a scheduled worker.
 
 ## Check the local setup on macOS
 

@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: ReserveX local API
-  version: 1.4.0
+  version: 1.5.0
 servers:
   - url: http://127.0.0.1:8080
 paths:
@@ -138,7 +138,7 @@ paths:
       summary: Find approved events with a matching published show
       description: |
         The earliest future match with sales still open or opening later represents each event.
-        All filters must match that show. Price bounds are inclusive and must match one unblocked ticket.
+        All filters must match that show. Price bounds are inclusive and must match one available ticket.
         Sort by matching start time then event ID. Send the same filters with the next cursor.
       parameters:
         - name: q
@@ -190,6 +190,116 @@ paths:
               schema: { $ref: '#/components/schemas/PublicEvent' }
         '400': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Retry' }
+  /api/v1/shows/{id}/seats:
+    get:
+      operationId: showInventory
+      summary: Read the published seating plan and current availability without customer details
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Use the returned seat IDs only for this performance. Check the sales window before submitting.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Inventory' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Retry' }
+  /api/v1/reservations:
+    post:
+      operationId: holdSeats
+      summary: Hold one to six distinct offers together for five minutes
+      description: |
+        Only CUSTOMER accounts can hold seats. Send the same key on a network retry.
+        An identical set in any order replays the recorded result. Different input under a recorded key
+        returns KEY_REUSED. A new choice needs a new key. SEAT_CONFLICT lists conflicting show seat IDs.
+        HOLD_EXISTS means this account already has a hold for this show. SALES_CLOSED excludes new holds.
+        Allow up to 30 attempts per customer per minute on this application instance.
+      security: [{ session: [], csrf: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, pattern: '^[A-Za-z0-9._:-]{1,128}$' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HoldRequest' }
+      responses:
+        '201':
+          description: Original hold receipt. On replay follow Location for the current status and server time.
+          headers:
+            Location: { schema: { type: string }, description: Relative path to the reservation. }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Hold' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Retry' }
+        '503': { $ref: '#/components/responses/Retry' }
+  /api/v1/me/holds:
+    get:
+      operationId: activeHolds
+      summary: Resume unexpired holds for the current customer
+      security: [{ session: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Open holds ordered by order ID.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Hold' } }
+                  nextCursor: { type: string, nullable: true }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Retry' }
+  /api/v1/reservations/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ObjectId'
+    get:
+      operationId: readHold
+      summary: Read the owner's current order state with the original price and deadline
+      security: [{ session: [] }]
+      responses:
+        '200':
+          description: Current receipt. Expired holds return 410.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Hold' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '410': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Retry' }
+    delete:
+      operationId: releaseHold
+      summary: Release the entire owned group once
+      security: [{ session: [], csrf: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      responses:
+        '204': { description: Released or already released. }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '410': { $ref: '#/components/responses/Problem' }
         '503': { $ref: '#/components/responses/Retry' }
   /api/v1/organizer/venues:
     get:
@@ -555,7 +665,7 @@ components:
           format: int64
           nullable: true
           minimum: 1
-          description: Lowest unblocked price matching the filter, or null with no sellable inventory.
+          description: Lowest available price matching the filter, or null with no sellable inventory.
     PublicEvent:
       type: object
       additionalProperties: false
@@ -576,8 +686,8 @@ components:
       type: object
       additionalProperties: false
       description: |
-        Snapshot from the database. M3 counts unblocked inventory. An entirely blocked show is UNAVAILABLE.
-        SOLD_OUT is reserved for exhausted saleable inventory when allocations exist. No sale is simulated here.
+        Counts and prices exclude blocked seats, active holds and confirmed allocations.
+        A show with no available inventory is UNAVAILABLE. SOLD_OUT is reserved for a later booking flow.
       required: [id, venueName, city, address, timezone, startsAt, endsAt, salesOpenAt, salesCloseAt,
                  cancelUntil, serverNow, state, remaining, accessibleRemaining, minPaise, maxPaise]
       properties:
@@ -597,6 +707,60 @@ components:
         accessibleRemaining: { type: integer, minimum: 0 }
         minPaise: { type: integer, format: int64, minimum: 1, nullable: true }
         maxPaise: { type: integer, format: int64, minimum: 1, nullable: true }
+    Inventory:
+      type: object
+      additionalProperties: false
+      required: [showId, serverNow, salesOpenAt, salesCloseAt, startsAt, seats]
+      properties:
+        showId: { type: string, format: uuid }
+        serverNow: { type: string, format: date-time }
+        salesOpenAt: { type: string, format: date-time }
+        salesCloseAt: { type: string, format: date-time }
+        startsAt: { type: string, format: date-time }
+        seats:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, label, sectionName, rowLabel, seatNo, x, y, segment, accessible, pricePaise, state]
+            properties:
+              id: { type: string, format: uuid, description: The show seat ID for hold requests. }
+              label: { type: string }
+              sectionName: { type: string }
+              rowLabel: { type: string }
+              seatNo: { type: integer }
+              x: { type: integer }
+              y: { type: integer }
+              segment: { type: integer }
+              accessible: { type: boolean }
+              pricePaise: { type: integer, format: int64, minimum: 1 }
+              state: { type: string, enum: [AVAILABLE, BLOCKED, HELD, BOOKED] }
+    HoldRequest:
+      type: object
+      additionalProperties: false
+      required: [showId, showSeatIds]
+      properties:
+        showId: { type: string, format: uuid }
+        showSeatIds:
+          type: array
+          minItems: 1
+          maxItems: 6
+          uniqueItems: true
+          items: { type: string, format: uuid }
+    Hold:
+      type: object
+      additionalProperties: false
+      required: [orderId, showId, status, showSeatIds, seatLabels, totalPaise, currency, serverNow, expiresAt]
+      properties:
+        orderId: { type: string, format: uuid }
+        showId: { type: string, format: uuid }
+        status: { type: string, enum: [HELD, RELEASED, CONFIRMED, CANCELLED] }
+        showSeatIds: { type: array, minItems: 1, maxItems: 6, items: { type: string, format: uuid } }
+        seatLabels: { type: array, minItems: 1, maxItems: 6, items: { type: string } }
+        totalPaise: { type: integer, format: int64, minimum: 1 }
+        currency: { type: string, enum: [INR] }
+        serverNow: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
     Submission:
       type: object
       description: Only an owned draft with at least one fully priced show can enter review.
@@ -858,6 +1022,7 @@ components:
         code: { type: string }
         detail: { type: string }
         requestId: { type: string, format: uuid }
+        conflictingSeatIds: { type: array, items: { type: string, format: uuid } }
   responses:
     Profile:
       description: Current account and assigned roles.

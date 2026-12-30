@@ -5,6 +5,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 import com.reservex.http.ApiFailure;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
@@ -13,11 +14,16 @@ import org.springframework.stereotype.Component;
 class LoginLimits {
     private record Window(Instant until, int attempts) {}
     private final Map<String, Window> windows = new HashMap<>();
+    private final int ipLimit;
+
+    LoginLimits(@Value("${reservex.login.ip-limit:60}") int ipLimit) {
+        this.ipLimit = ipLimit;
+    }
 
     synchronized void attempt(String email, String address) {
         Instant now = Instant.now();
         windows.values().removeIf(window -> !window.until().isAfter(now));
-        count("ip:" + address, 60, now);
+        count("ip:" + address, ipLimit, now);
         count("email:" + email, 5, now);
     }
 
