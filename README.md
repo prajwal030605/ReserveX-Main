@@ -2,7 +2,9 @@
 
 ReserveX is an event booking project about a race between two buyers. Both can select A6. When they ask to hold it, only one should get the seat. If the other buyer requested A6 and A7 together, that buyer should get neither seat and a clear way to try again.
 
-**Current stage · M4C complete** — Organizers can publish reviewed events and guests can [find a performance](#find-an-event-without-signing-in). Customers can [hold or release seats](#hold-and-release-seats) through the API. Expired groups are reclaimed on demand and in the background. The browser seat picker follows in M4D.
+**Current stage · M4 complete** — Organizers can publish reviewed events and guests can [find a performance](#find-an-event-without-signing-in). Two customers can [compete for the same seats](#try-the-two-browser-demo), resume a five-minute hold, release it or let it expire. This local demo ends before payment.
+
+[Seat map](docs/screenshots/seats-desktop.png) · [Phone conflict](docs/screenshots/seat-conflict-phone.png) · [Active hold](docs/screenshots/hold-phone.png) · [Expired hold](docs/screenshots/hold-expired-phone.png) · [Verification through M4](docs/verification/m4.md)
 
 [Discovery on desktop](docs/screenshots/discovery-desktop.png) · [Discovery on phone](docs/screenshots/discovery-phone.png) · [Filters](docs/screenshots/filters-phone.png) · [Show picker](docs/screenshots/event-detail-desktop.png) · [Phone details](docs/screenshots/event-detail-phone.png)
 
@@ -73,7 +75,7 @@ Open [ReserveX on port 5173](http://127.0.0.1:5173/). The home page starts in De
 1. With the [local demo](#optional-staff-demo) on a fresh catalog, open [the Delhi guide](http://127.0.0.1:5173/). Find **Midnight Frequencies** and four other events. Only approved events with future published performances are public. An existing M3A or M3B draft stays private until [reviewed](#review-an-event-in-two-browsers).
 2. Enter **Riverlight** in the search box and press Enter. **Filters** accepts city, category, show date and a price range in rupees. Try ₹1,000–₹2,500. The card starts at ₹2,499 because there is a real ticket in that range. A gap such as ₹1,200–₹1,500 returns no match. **Clear filters** opens [all cities](http://127.0.0.1:5173/events).
 3. Open the event. Compare the two nights. Each has 59 unblocked seats including two wheelchair spaces. Use the arrow keys to change nights, reload or share the link. **Back to events** preserves the search. The venue clock determines the calendar day, even when the browser is in another time zone.
-4. Try **Rooftop Sessions** before its sales window or try an unknown event URL. Closed and unavailable choices cannot be selected. A selected show carries no seat rights. A real sold-out count needs the allocation and booking work in M4–M5. Playwright uses a simulated response for that screen.
+4. Try **Rooftop Sessions** before its sales window or try an unknown event URL. Closed and unavailable choices cannot be selected. Active holds reduce the available count. Expiry and release return seats to the public view. Playwright also exercises a controlled sold-out response.
 
 Try the same public API directly while the JAR runs.
 
@@ -153,13 +155,24 @@ With PostgreSQL running and Java 21 selected, run the 62 reservation checks from
 
 [See the M4A verification record](docs/verification/m4a.md) for the two migration paths, recovery check and SQL query for duplicate owners.
 
+## Try the two-browser demo
+
+1. Start the [local demo](#optional-staff-demo) and [web app](#run-the-web-app). Open the Delhi guide in two separate profiles, for example a regular window and a private window. Two tabs sharing cookies represent one customer.
+2. In each window open **Midnight Frequencies**, select the same night and choose **Choose seats**. Use **Sign in to hold seats** with the two different demo customers. After sign-in the app checks the latest availability. A customer with an existing hold for this show returns to checkout.
+3. Select A5 and A6 in both windows before submitting either. The total is ₹9,998 and the two seats sit across the aisle. Use the map with arrow keys and Space or switch to the list and choose a section and row. Only the map pans. For adjacent seats try C3 and C4.
+4. In the first window press **Hold 2 seats**. In the second, press the same button before refreshing. The first customer should see the fixed deadline. The second should see both seat labels in a conflict message and have zero seats held.
+5. Reload checkout or follow **My account** → **Resume hold**. The original expiry stays fixed. Choose **Release seats**, then **Refresh** in the other window. Repeat with just A6 in the first window. The second customer should keep A5 selected locally and can add A4 and retry.
+6. Leave a hold open for five minutes. At expiry choose **Choose seats again**. Opening a fresh expired receipt link returns to events because the expired response omits the previous receipt. Use [the database checks](docs/verification/m4.md#check-ownership-during-the-demo) to inspect ownership.
+
+The initial list uses the same seat records as the map. Switching views or rows preserves choices. The command sends only seat and show IDs, the request key and normal session protections. A timed-out write triggers a read. If a hold exists the browser opens it. Otherwise an explicit retry of the unchanged selection on that screen reuses the original key. Other buyers' changes appear on refresh, tab resume, reconnect or conflict. Live push is planned for M7.
+
 ## Hold and release seats
 
 Use the [local demo](#optional-staff-demo) with a disposable catalog. Run [Bruno](tests/bruno/) in order with cookies enabled. The account requests register a synthetic customer. [Find the demo](tests/bruno/accounts/07-find-demo.bru) starts the reservation example. It finds Riverlight Hall, reads the public seating plan, holds A5 and A6 for ₹9,998, retries them in reverse order, checks a key conflict and releases both seats. Running the full sequence leaves the seat history in that local database.
 
 | Request under `/api/v1` | What to look for |
 | --- | --- |
-| `GET /shows/{id}/seats` | Use the performance-specific IDs from this response. States are AVAILABLE, BLOCKED, HELD or BOOKED. The API hides the occupant. |
+| `GET /shows/{id}/seats` | Use the performance-specific IDs from this response. It includes the public event, venue, time zone and cancellation cutoff for direct links. States are AVAILABLE, BLOCKED, HELD or BOOKED. The API hides the occupant. |
 | `POST /reservations` | Send only `showId` and `showSeatIds` with a new `Idempotency-Key`. One to six distinct seats succeed together. A 201 response gives the price in paise, original deadline and a Location link. |
 | `GET /me/holds` and `GET /reservations/{id}` | Resume an open hold or follow the Location link for current status. Use the server time for the countdown. |
 | `DELETE /reservations/{id}` | Release every seat in the owned hold. Repeating the release returns 204 and leaves a later buyer untouched. |
@@ -195,9 +208,9 @@ npx playwright install chromium --only-shell --no-remove
 npm run test:e2e
 ```
 
-The test command type-checks and bundles the app, starts a local preview on **4173**, then stops that preview. The real API must be available. Without the demo password, 20 checks run and seven require local fixtures. Failure screenshots stay in `tests/e2e/test-results/`.
+The test command type-checks and bundles the app, starts a local preview on **4173**, then stops that preview. The real API must be available. Without the demo password, 20 checks run and 20 require local fixtures. Failure screenshots stay in `tests/e2e/test-results/`.
 
-For **all 27 browser tests**, run the API with the local profile and a fresh demo catalog. The three seeded discovery tests expect the two Riverlight nights to be on sale, with Rooftop Sessions still upcoming. The four staff tests use the same private demo password in a second zsh terminal. They publish a fictional event in an isolated venue. Keep these exercises on a disposable local database.
+For **all 40 browser tests**, run the API with the local profile and a fresh demo catalog. The three seeded discovery tests expect both Riverlight nights to be on sale, with Rooftop Sessions still upcoming. The four staff tests publish a fictional event in an isolated venue. The 13 [reservation checks](tests/e2e/reservations.spec.ts) use the demo customers. Keep the default single worker so discovery counts and holds do not interfere. Run on a disposable local database with no active demo holds. Supply the same private password in a second zsh terminal.
 
 ```sh
 read -rs 'demo_password?Local demo password ' && echo
@@ -250,9 +263,10 @@ If a later build cannot connect, repeat step 1. Keep applied migration files unc
 | [api/src/main/java/com/reservex/http/](api/src/main/java/com/reservex/http/) | Shared error responses for accounts and organizer requests. |
 | [web/src/account/](web/src/account/) | Sign-in, registration, workspace selection, API requests and return links. |
 | [web/src/discovery/](web/src/discovery/) | Guest search, filtering, show selection, data validation and responsive layout. |
+| [web/src/reservation/](web/src/reservation/) | Map and list, local selection, hold recovery, timer, receipt and release. |
 | [web/src/staff/](web/src/staff/) | Organizer and admin workflows for inventory, submission and review. |
 | [web/src/status/](web/src/status/) | [Request and response checks](web/src/status/readiness.ts) and [React status page](web/src/status/StatusPage.tsx). |
-| [tests/e2e/](tests/e2e/) | Playwright checks for readiness, accounts, moderation and discovery against the built frontend. |
+| [tests/e2e/](tests/e2e/) | Playwright checks for readiness, accounts, moderation, discovery and reservations against the built frontend. |
 | [docs/openapi.yaml](docs/openapi.yaml) | Current HTTP response contract for the local API. |
 | [docs/design/](docs/design/) | Follow the customer journey from [discovery](docs/design/01-discovery-desktop.png) to a [seat conflict](docs/design/05-conflict-phone.png) or [checkout](docs/design/06-checkout-desktop.png). |
 | [docs/architecture/](docs/architecture/README.md) | Trace the proposed system, reservation sequence and data model. |
@@ -262,7 +276,7 @@ If a later build cannot connect, repeat step 1. Keep applied migration files unc
 
 The local project notes include `STATUS.md` for progress, `LEARNING.md` for walkthroughs and `INTERVIEW.md` for practice. The original Stitch prototypes live separately under `.stitch/`.
 
-Next, M4D connects the seat map, accessible list, countdown and conflict recovery in the browser.
+Next, M5A introduces the local payment simulator and the records needed to handle uncertain outcomes.
 
 ## Check the local setup on macOS
 

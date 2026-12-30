@@ -1,0 +1,123 @@
+.reservation { --edge: #d4d2df; --soft: #f3f2fa; padding-top: 0; }
+.reservation button:disabled { cursor: not-allowed; }
+.reservation :is(button, a, select) { scroll-margin: 12px; }
+.reservation :focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
+.reservation .seat:focus-visible { outline-color: #171923; }
+.show-bar, .show-info, .seat-tools, .seat-switch, .seat-zoom, .seat-legend,
+.seat-legend li, .seat-cost, .total, .aisle-note, .seat-warning, .hold-success, .hold-clock, .hold-clock strong {
+  display: flex; align-items: center; gap: 10px;
+}
+.show-bar, .show-info, .seat-tools, .seat-legend, .hold-clock { flex-wrap: wrap; }
+.show-bar { border-bottom: 1px solid var(--edge); padding-block: 12px; margin-bottom: 28px; gap: 20px; }
+.show-bar button { margin-left: auto; }
+.show-info { color: var(--color-secondary); font-size: .9375rem; gap: 4px 14px; }
+.show-info strong { color: var(--color-ink); font-size: 1rem; }
+.show-bar .show-info { border-left: 1px solid var(--edge); padding-left: 20px; flex: 1; }
+.seat-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 32%); gap: 24px; align-items: start; }
+.picker, .seat-summary { border: 1px solid var(--edge); background: white; border-radius: 12px; padding: 24px; min-width: 0; }
+.seat-tools { gap: 12px; }
+.seat-tools h1 { margin-right: auto; font-size: clamp(1.5rem, 2.6cqi, 2rem); }
+.seat-switch, .seat-zoom { border: 1px solid var(--edge); border-radius: 8px; gap: 0; }
+.seat-switch { background: var(--color-paper); padding: 3px; }
+.seat-tools button { display: grid; place-items: center; min-width: 44px; min-height: 44px; font-weight: 560; }
+.seat-tools button:disabled { color: #777688; }
+.seat-switch button { padding-inline: 16px; border-radius: 6px; color: var(--color-secondary); }
+.seat-switch [aria-pressed=true] { color: var(--color-primary); background: white; box-shadow: 0 0 0 1px #bbb9cd; }
+.seat-zoom button + button { border-left: 1px solid var(--edge); }
+.seat-help { font-size: .875rem; color: var(--color-secondary); }
+.picker > .seat-help { margin-top: 10px; }
+.seat-pan { overflow: auto; margin-top: 20px; border-block: 1px solid var(--edge); overscroll-behavior-inline: contain; }
+.seat-map { width: max-content; padding: 24px 8px 30px; margin: auto; }
+.stage {
+  border-top: 4px solid #c7c5de; border-radius: 50%; text-align: center; font-size: .875rem;
+  text-transform: uppercase; letter-spacing: .16em; color: var(--color-secondary); font-weight: 660; padding-block: 6px;
+}
+.seat-map h2 { font-size: .9375rem; letter-spacing: -.015em; margin: 26px 0 10px; font-weight: 650; }
+.seat-map .seat-line { display: flex; align-items: center; gap: 6px; margin-top: 7px; }
+.seat-line [role=rowheader] { width: 30px; color: var(--color-secondary); font-weight: 650; }
+.seat-map .after-aisle { margin-left: 32px; }
+.seat, .seat-legend [data-state] {
+  display: flex; align-items: center; justify-content: center; border-radius: 8px;
+  font-size: .9375rem; font-weight: 580; background: white; border: 1px solid #9391ab;
+}
+.seat-map .seat { width: var(--side); height: var(--side); flex-direction: column; line-height: 1.15; gap: 2px; }
+.seat-symbol { display: flex; gap: 1px; }
+.seat-map .seat-symbol:empty { display: none; }
+.seat-symbol svg, .seat-legend svg { width: 15px; height: 15px; }
+.seat[aria-disabled=true] { cursor: not-allowed; }
+.seat[data-state=AVAILABLE][aria-disabled=false]:hover { background: var(--color-tint); border-color: var(--color-primary); }
+.reservation [data-state=SELECTED] { background: var(--color-primary); color: white; border-color: var(--color-primary); }
+.reservation [data-state=HELD] { color: #674014; background: #fff0d6; border-color: #cf863c; }
+.reservation [data-state=BLOCKED] { color: var(--color-secondary); background: var(--soft); border-color: #c7c5d7; }
+.reservation [data-state=BOOKED] {
+  background: repeating-linear-gradient(-45deg,#f3f2fa 0 6px,#e4e3ee 6px 12px); border-color: var(--edge);
+}
+.seat-legend { padding-top: 20px; gap: 10px 20px; font-size: .875rem; color: var(--color-secondary); }
+.seat-legend li { gap: 6px; }
+.seat-legend [data-state] { width: 24px; height: 24px; border-radius: 4px; font-size: .8125rem; }
+.seat-selects { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(92px, 1fr); gap: 12px; margin: 18px 0 8px; }
+.seat-selects select {
+  display: block; width: 100%; min-height: 46px; padding-inline: 8px; margin-top: 6px; border: 1px solid #9391ab;
+  border-radius: 8px; font-size: 1rem; font-weight: 540; background: white;
+}
+.seat-list .seat { width: 100%; min-height: 46px; padding: 8px 12px; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
+.seat-list .seat span:nth-last-child(-n + 2) { font-size: .875rem; font-weight: 480; }
+.seat-list .seat span:last-child { width: 68px; text-align: right; }
+.seat-list .seat-symbol { min-width: 18px; }
+.seat-list .seat-symbol:empty { height: 18px; border: 1.5px solid #666880; border-radius: 4px; }
+.seat-list [data-state=SELECTED] { background: var(--color-tint); color: #28268d; box-shadow: inset 0 0 0 1px; }
+.seat-aisle { display: flex; align-items: center; gap: 16px; margin-top: 8px; color: #565469; font-size: .8125rem; }
+.seat-aisle::before, .seat-aisle::after { content: ''; flex: 1; border-top: 1px dashed #b3b1c7; }
+.seat-summary { display: grid; gap: 14px; }
+.seat-layout .seat-summary { position: sticky; top: 12px; }
+.seat-cost { min-height: 44px; }
+.seat-cost span:nth-child(2) { margin-left: auto; font-weight: 560; }
+.seat-cost button { display: grid; place-items: center; min-width: 44px; min-height: 44px; margin-right: -8px; }
+.aisle-note, .seat-warning { border-radius: 8px; padding: 12px; font-size: .9375rem; }
+.aisle-note { background: var(--color-paper); border: 1px solid var(--edge); }
+.seat-warning { flex-wrap: wrap; background: #ffefed; border: 1px solid #bd6269; color: var(--color-error); margin-bottom: 16px; }
+.seat-summary .perforation { margin: 6px -12px; }
+.total { justify-content: space-between; font-weight: 600; flex-wrap: wrap; }
+.total strong { font-size: 1.65rem; line-height: 1.2; letter-spacing: -.04em; font-weight: 730; }
+.seat-action { display: grid; gap: 18px; }
+.checkout { width: min(100%, 580px); margin: 40px auto; display: grid; gap: 16px; }
+.checkout .show-info { display: grid; }
+.checkout .show-info strong { font-size: 1.5rem; letter-spacing: -.035em; }
+.hold-success { font-weight: 620; color: var(--color-success); }
+.hold-clock { padding: 12px 16px; background: #ffc766; border-radius: 8px; justify-content: space-between; }
+.hold-clock strong { font-size: 1.25rem; }
+.checkout > p:not(.hold-success) { text-align: center; }
+.checkout .guide-outline { width: 100%; background: white; }
+@container (width < 1020px) {
+  .seat-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .seat-layout .seat-summary { position: static; }
+  .show-bar { margin-bottom: 16px; gap: 6px; }
+  .show-bar .show-info { order: 3; flex: 0 0 100%; border: none; padding: 0; }
+  .show-bar strong { width: 100%; font-size: 1.35rem; letter-spacing: -.035em; }
+  .checkout { margin-top: 24px; }
+}
+@container (width < 660px) {
+  .picker, .seat-summary { padding: 16px; }
+  .seat-summary .perforation { margin-inline: -4px; }
+  .seat-tools { gap: 8px; }
+  .seat-switch button { padding-inline: 10px; }
+  .seat-help { font-size: .875rem; }
+  .seat-selects { grid-template-columns: minmax(0, 1fr) 94px; }
+  .seat-list .seat { gap: 7px; padding-inline: 8px; }
+  .checkout h1 { font-size: 2rem; }
+  .hold-clock { gap: 4px; font-size: .875rem; }
+}
+@media (max-width: 767px) and (min-height: 520px) {
+  .seat-layout { padding-bottom: calc(104px + env(safe-area-inset-bottom)); }
+  .seat-layout .seat-action {
+    position: fixed; inset: auto 0 0; z-index: 2; padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+    background: white; border-top: 1px solid var(--edge); gap: 14px; display: flex; justify-content: space-between;
+    align-items: center;
+  }
+  .seat-action .total { display: grid; gap: 2px; font-size: .8125rem; }
+  .seat-action .total strong { font-size: 1.25rem; }
+  .seat-action .primary-action { width: auto; padding-inline: 12px; font-size: .9375rem; }
+  html:has(.seat-layout) { scroll-padding-bottom: calc(106px + env(safe-area-inset-bottom)); }
+  .guide-header:has(+ .reservation) :is(.guide-search, .guide-city) { display: none; }
+  .reservation .show-bar { padding-block: 4px 12px; gap: 2px; }
+}

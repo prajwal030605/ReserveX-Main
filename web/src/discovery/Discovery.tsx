@@ -162,8 +162,11 @@ function ShowPicker({ event, refresh }: { event: Detail, refresh: () => void }) 
       <div className="guide-policy">
         <h3>Before you book</h3>
         <p>Choose up to {event.maxSeats} seats for one show. A confirmed hold gives you {event.holdSeconds / 60} minutes to pay.</p>
-        <p>Demo only. Choosing a show does not reserve seats. Seat selection is coming next.</p>
+        <p>Demo only. Choosing a show does not reserve seats.</p>
       </div>
+      {selected && <Link className="primary-action mt-4" to={'/shows/' + selected.id + '/seats'}>
+        Choose seats <ArrowRight aria-hidden />
+      </Link>}
     </div>
   </article>
 }

@@ -241,6 +241,28 @@ class ReservationIT extends HoldHttpFixture {
         assertEquals(1, orders());
     }
 
+    @Test
+    void directSeatLinkMatchesThePublicEventAndVenue() throws Exception {
+        var plan = send(null, "GET", "/shows/" + show + "/seats", null, null).expect(200);
+        assertEquals(show.toString(), plan.get("showId").asString());
+        assertEquals("Midnight Frequencies", plan.path("title").asString(""));
+        assertEquals("Riverlight Hall", plan.path("venueName").asString(""));
+        assertEquals("Delhi", plan.path("city").asString(""));
+        assertEquals("Asia/Kolkata", plan.path("timezone").asString(""));
+        assertFalse(plan.has("customerId") || plan.has("orderId") || plan.has("organizerId"));
+
+        var event = send(null, "GET", "/events/" + plan.get("eventId").asString(), null, null).expect(200);
+        assertEquals(event.get("title"), plan.get("title"));
+        for (var performance : event.get("shows")) {
+            if (!plan.get("showId").equals(performance.get("id"))) continue;
+            for (var field : List.of("venueName", "city", "timezone", "startsAt", "salesOpenAt", "salesCloseAt", "cancelUntil")) {
+                assertEquals(performance.get(field), plan.get(field), field);
+            }
+            return;
+        }
+        fail("Seat link did not identify a performance of its published event");
+    }
+
     private JsonNode seatView(UUID id) throws Exception {
         var result = send(null, "GET", "/shows/" + show + "/seats", null, null).expect(200);
         assertEquals(60, result.get("seats").size());

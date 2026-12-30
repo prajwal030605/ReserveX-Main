@@ -4,7 +4,8 @@ export type Profile = { id: string, displayName: string, email: string, roles: W
 type Credentials = { email: string, password: string }
 
 export class AccountError extends Error {
-  constructor(public readonly code: string, message: string) {
+  constructor(public readonly code: string, message: string, public readonly conflictingSeatIds: string[] = [],
+    public readonly retryAfter = 0) {
     super(message)
   }
 }
@@ -29,7 +30,10 @@ export async function request(path: string, options: RequestInit = {}) {
     const code = typeof body?.code === 'string' ? body.code : 'UNAVAILABLE'
     const staff = path.startsWith('/organizer/') || path.startsWith('/admin/')
     const details = staff && typeof body?.detail === 'string' ? body.detail : messages[code]
-    throw new AccountError(code, details ?? 'Service unavailable. Try again shortly.')
+    const seats = Array.isArray(body?.conflictingSeatIds) ? body.conflictingSeatIds : []
+    const seconds = Number(response.headers.get('Retry-After'))
+    throw new AccountError(code, details ?? 'Service unavailable. Try again shortly.', seats,
+      Number.isSafeInteger(seconds) && seconds > 0 ? seconds : 0)
   }
   return response
 }

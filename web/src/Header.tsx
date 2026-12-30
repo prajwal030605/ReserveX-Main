@@ -16,7 +16,7 @@ export function Header() {
     </span>
   )
   const brand = <Link className="shrink-0" to="/" aria-label="ReserveX home">{logo}</Link>
-  if (pathname === '/' || pathname === '/events' || pathname.startsWith('/events/')) {
+  if (pathname === '/' || pathname === '/events' || pathname.startsWith('/events/') || pathname.startsWith('/shows/')) {
     return <SearchHeader brand={brand} />
   }
   return (

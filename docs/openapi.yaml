@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: ReserveX local API
-  version: 1.6.0
+  version: 1.7.0
 servers:
   - url: http://127.0.0.1:8080
 paths:
@@ -718,13 +718,20 @@ components:
     Inventory:
       type: object
       additionalProperties: false
-      required: [showId, serverNow, salesOpenAt, salesCloseAt, startsAt, seats]
+      required: [showId, eventId, title, venueName, city, timezone, serverNow, salesOpenAt,
+                 salesCloseAt, startsAt, cancelUntil, seats]
       properties:
         showId: { type: string, format: uuid }
+        eventId: { type: string, format: uuid }
+        title: { type: string }
+        venueName: { type: string }
+        city: { type: string }
+        timezone: { type: string, example: Asia/Kolkata }
         serverNow: { type: string, format: date-time }
         salesOpenAt: { type: string, format: date-time }
         salesCloseAt: { type: string, format: date-time }
         startsAt: { type: string, format: date-time }
+        cancelUntil: { type: string, format: date-time, description: Inclusive cutoff 24 hours before start. }
         seats:
           type: array
           items:

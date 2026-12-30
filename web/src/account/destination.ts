@@ -5,8 +5,10 @@ const allowed = new Set(['/', '/account', '/organizer', '/organizer/venues', '/o
 const id = '[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}'
 const staffPage = new RegExp('^(?:/organizer/events/' + id + '(?:/shows(?:[?]edit=' + id + ')?)?|/admin/events/' + id + ')$')
 
+const reservationPage = new RegExp('^(?:/shows/' + id + '/seats|/checkout/' + id + ')$')
+
 export function destination(value: string | null) {
-  return value && (allowed.has(value) || staffPage.test(value)) ? value : '/account'
+  return value && (allowed.has(value) || staffPage.test(value) || reservationPage.test(value)) ? value : '/account'
 }
 
 export function authLink(page: 'login' | 'register', next: string) {

@@ -5,6 +5,8 @@ const baseURL = 'http://127.0.0.1:4173'
 
 export default defineConfig({
   testDir: '.',
+  // Discovery counts and reservation writes exercise the same two seeded performances.
+  workers: 1,
   outputDir: 'test-results',
   use: { baseURL, screenshot: 'only-on-failure' },
   webServer: {

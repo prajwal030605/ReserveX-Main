@@ -44,7 +44,7 @@ export function artwork(event: Event) {
   return '/events/' + file + '.jpg'
 }
 
-export function localTime(show: Show, utc = show.startsAt) {
+export function localTime(show: Pick<Show, 'startsAt' | 'timezone'>, utc = show.startsAt) {
   const day = when(utc, show.timezone, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
   const time = when(utc, show.timezone, { hour: 'numeric', minute: '2-digit', hour12: true, timeZoneName: 'short' })
   return day + ', ' + time.replace(/\b(am|pm)\b/i, part => part.toUpperCase())

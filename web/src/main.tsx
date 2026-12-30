@@ -1,6 +1,8 @@
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { Header } from './Header'
+import { SeatsPage } from './reservation/SeatsPage'
+import { Checkout } from './reservation/Checkout'
 import { AccountPage } from './account/AccountPage'
 import { AuthPage } from './account/AuthPage'
 import { StatusPage } from './status/StatusPage'
@@ -13,6 +15,7 @@ import { Queue, ReviewPage } from './staff/Review'
 import './styles.css'
 import './staff/staff.css'
 import './discovery/discovery.css'
+import './reservation/reservation.css'
 
 createRoot(document.getElementById('root')!).render(
   <BrowserRouter>
@@ -21,6 +24,8 @@ createRoot(document.getElementById('root')!).render(
       <Route path="/" element={<Browse />} />
       <Route path="/events" element={<Browse />} />
       <Route path="/events/:id" element={<EventPage />} />
+      <Route path="/shows/:id/seats" element={<SeatsPage />} />
+      <Route path="/checkout/:id" element={<Checkout />} />
       <Route path="/status" element={<><title>System status · ReserveX</title><StatusPage /></>} />
       <Route path="/login" element={<AuthPage key="login" register={false} />} />
       <Route path="/register" element={<AuthPage key="register" register />} />

@@ -3,6 +3,7 @@ import { ArrowRight, Building2, CircleAlert, CircleCheck, LogOut, ShieldCheck, T
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { AccountError, explain, getProfile, logout, type Profile } from './api'
 import { authLink, destination } from './destination'
+import { CurrentHolds } from '../reservation/CurrentHolds'
 
 const workspaceDetails = {
   CUSTOMER: { name: 'Customer', Icon: Ticket },
@@ -126,6 +127,7 @@ function Account({ workspace }: { workspace: string | null }) {
           )
         })}
       </ul>
+      {profile.roles.includes('CUSTOMER') && <CurrentHolds />}
       {logoutError && <p role="alert" className="notice text-error"><CircleAlert aria-hidden="true" />{logoutError}</p>}
       <button type="button" className="nav-link mt-2" onClick={signOut} disabled={busy}>
         <LogOut size={18} aria-hidden="true" />{busy ? 'Signing out…' : 'Sign out'}
