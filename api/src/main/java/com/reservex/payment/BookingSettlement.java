@@ -80,11 +80,16 @@ class BookingSettlement {
             case "CONFIRMED", "CANCELLED" -> "EXTRA_CAPTURE";
             default -> group.published() ? "LATE_CAPTURE" : "SHOW_CANCELLED";
         };
+        requestRefund(group, payment, reason, at);
+    }
+
+    UUID requestRefund(Group group, UUID payment, String reason, Timestamp at) {
         var refund = db.queryForObject("""
                 INSERT INTO refunds (payment_id, reason, amount_paise, currency, operation_key, created_at, updated_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id
                 """, UUID.class, payment, reason, group.total(), group.currency(), "refund/" + payment + "/1", at, at);
         enqueue("REFUND_REQUESTED", refund, at);
+        return refund;
     }
 
     private void enqueue(String topic, UUID id, Timestamp at) {

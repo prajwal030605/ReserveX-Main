@@ -2,7 +2,9 @@
 
 ReserveX is an event booking project about a race between two buyers. Both can select A6. When they ask to hold it, only one should get the seat. If the other buyer requested A6 and A7 together, that buyer should get neither seat and a clear way to try again.
 
-**Current stage · M5C** — Customers can [find a performance](#find-an-event-without-signing-in), [compete for seats](#try-the-two-browser-demo), [pay in the simulator and open individual tickets](#buy-and-check-in). An organizer can admit each seat once. The [payment API](#simulate-a-payment) recovers lost replies and queues refunds for late charges.
+**Current stage · M5 complete** — Customers can [find a show](#find-an-event-without-signing-in), [compete for seats](#try-the-two-browser-demo), [buy and print tickets](#buy-and-check-in) and [cancel a whole booking](#cancel-a-booking). Organizers can admit each seat once. Payments and refunds run in a local simulator.
+
+[Watch a purchase and cancellation](docs/verification/m5-demo.webm) · [Cancellation on phone](docs/screenshots/cancellation-phone.png) · [Refund receipt](docs/screenshots/refund-desktop.png) · [Verification through M5](docs/verification/m5.md)
 
 [Payment on phone](docs/screenshots/payment-phone.png) · [Booking history](docs/screenshots/bookings-desktop.png) · [Check-in on phone](docs/screenshots/check-in-phone.png) · [M5C verification](docs/verification/m5c.md)
 
@@ -43,7 +45,7 @@ JAVA_HOME="$(/usr/libexec/java_home -F -v 21)" ./mvnw clean verify
 
 If your terminal already uses JDK 21, the two commands inside `api/` are `./mvnw clean verify` and `java -jar target/reservex-api-0.0.1-SNAPSHOT.jar`.
 
-Check for 148 tests with zero failures, errors or skips and `BUILD SUCCESS`. These Java tests use `reservex_test`. Schema checks roll back. HTTP and concurrency tests remove their own committed fixtures. The JAR uses `reservex`. The [58 reservation, payment and entry integration tests](#run-the-reservation-integration-tests) run separately with Compose stopped.
+Check for 149 tests with zero failures, errors or skips and `BUILD SUCCESS`. These Java tests use `reservex_test`. Schema checks roll back. HTTP and concurrency tests remove their own committed fixtures. The JAR uses `reservex`. The [69 reservation, payment, entry and refund integration tests](#run-the-reservation-integration-tests) run separately with Compose stopped.
 
 Flyway runs [V1 · identity](api/src/main/resources/db/migration/V1__users_and_roles.sql), [V2 · venues and catalog](api/src/main/resources/db/migration/V2__venues_and_catalog.sql), [V3 · shows and inventory](api/src/main/resources/db/migration/V3__shows_and_inventory.sql), [V4 · orders and allocations](api/src/main/resources/db/migration/V4__orders_and_allocations.sql), [V5 · retries, queued work, notices and audit](api/src/main/resources/db/migration/V5__idempotency_outbox_notifications_and_audit.sql), [V6 · payments, simulator, refunds and tickets](api/src/main/resources/db/migration/V6__payments_simulator_refunds_and_tickets.sql) and [V6.1 · decision time permissions](api/src/main/resources/db/migration/V6_1__booking_decision_timestamps.sql) in order. It skips versions already installed.
 
@@ -172,7 +174,7 @@ The initial list uses the same seat records as the map. Switching views or rows 
 
 ## Hold and release seats
 
-Use the [local demo](#optional-staff-demo) with a disposable catalog. Run [Bruno](tests/bruno/) in order with cookies enabled. The account requests register a synthetic customer. [Find the demo](tests/bruno/accounts/07-find-demo.bru) starts the reservation example. It finds Riverlight Hall, reads the public seating plan, holds A5 and A6 for ₹9,998, retries them in reverse order, checks a key conflict, simulates a payment and verifies that the confirmed booking cannot be released as a hold. This **keeps both seats booked**. Finish the two-browser demo first or use a separate disposable catalog.
+Use the [local demo](#optional-staff-demo) with a disposable catalog. Run [Bruno](tests/bruno/) in order with cookies enabled. The account requests register a synthetic customer. [Find the demo](tests/bruno/accounts/07-find-demo.bru) starts the reservation example. It finds Riverlight Hall, reads the public seating plan, holds A5 and A6 for ₹9,998, retries them in reverse order, checks a key conflict, simulates a payment and verifies that the confirmed booking cannot be released as a hold. The collection then cancels the booking, retries the same request and checks the refund status. Allow both seats to become available before repeating.
 
 | Request under `/api/v1` | What to look for |
 | --- | --- |
@@ -196,7 +198,7 @@ The [scheduled worker](api/src/main/java/com/reservex/reservation/HoldExpiryWork
 For the shortest local walkthrough, start the [staff demo](#optional-staff-demo) on an empty demo catalog. Add `--reservex.demo.entry=true --reservex.simulator.scenario=DELAYED_SUCCESS` to the JAR command. The local seed adds **Soundcheck Live** at Riverlight Hall, starting 50 minutes after setup. Sales close after 45 minutes. Existing catalogs retain their original shows and times. You can also schedule and approve a new performance through the [organizer and admin workspaces](#review-an-event-in-two-browsers).
 
 1. Find **Soundcheck Live** as the first demo customer. Hold A5 and A6 for ₹9,998. Reload checkout to verify the original deadline and read the cancellation cutoff. Choose **Continue to payment**, then **Simulate payment**. No card details or money are involved.
-2. Refresh while payment is pending. **Check payment status** reads the same order. You can also return through **My account** → **My bookings**. A booking reference appears only after the server confirms the purchase. A late capture appears under **Payments** with a queued refund and no tickets.
+2. Refresh while payment is pending. **Check payment status** reads the same order. You can also return through **My account** → **My bookings**. A booking reference appears only after the server confirms the purchase. A late capture appears under **Payments** with its refund status and no tickets.
 3. Open **View tickets**. Each seat has its own QR, ticket reference and private manual code. Open **Print seat A5** and use the browser’s print command for a single ticket. Never share a real admission code, QR, screenshot or printout publicly.
 4. In a separate browser session, sign in as the first organizer. Open **Organizer** → **Soundcheck Live** → **Check in**. Scan one QR or paste the corresponding **Manual entry code** without giving camera permission. The optional ticket reference must match and cannot admit anyone by itself.
 5. Choose **Next ticket** and repeat the scan. Expect **Already used** and the original entry time. A lost response offers **Check same scan**. A replay displays **Previous entry** and never authorizes a second admission. Refresh the customer’s tickets. The used seat no longer offers a code or print link. The other seat still works.
@@ -209,10 +211,20 @@ With the local demo running in its default success mode, run the [Bruno collecti
 
 1. [Start](tests/bruno/accounts/12-payment.bru) with `POST /api/v1/payments`, the customer session, Origin, CSRF token and an `Idempotency-Key`. Send only `orderId` from the hold. The server checks ownership, the group price and the remaining time. A5 and A6 cost 999800 paise together.
 2. The 202 receipt says `PENDING`. [Repeat the same command](tests/bruno/accounts/13-retry-payment.bru) to get the same ID and receipt. Changing the order under that key returns 409 `KEY_REUSED`.
-3. Follow the response’s Location with [GET](tests/bruno/accounts/15-payment-status.bru). A simulated capture has status `SUCCEEDED`. A `bookingRef` means the order was confirmed. A late or extra capture has `refundStatus: QUEUED` instead. If the status is `PENDING`, poll this same payment. Only a definitive `FAILED` permits a fresh attempt before expiry.
+3. Follow the response’s Location with [GET](tests/bruno/accounts/15-payment-status.bru). A simulated capture has status `SUCCEEDED`. A `bookingRef` means the order was confirmed. A late or extra capture starts a separate refund. Follow `refundStatus` on that payment. If the status is `PENDING`, poll this same payment. Only a definitive `FAILED` permits a fresh attempt before expiry.
 4. Try [releasing the hold](tests/bruno/accounts/16-release.bru). A confirmed order returns 409 `NOT_A_HOLD`. [Read the order](tests/bruno/accounts/17-booking.bru) to verify its original seats and `CONFIRMED` status. Open [history](tests/bruno/accounts/18-history.bru) and [the booking receipt](tests/bruno/accounts/19-receipt.bru) to compare the order and payment states. The collection never fetches admission codes.
 
-To try repeated callbacks, append `--reservex.simulator.scenario=DUPLICATE_SUCCESS` to the JAR command in the [local demo](#optional-staff-demo). See [M5B verification](docs/verification/m5b.md) for timeouts, crash recovery and the SQL checks. The booking transaction issues ticket records and queues a notice. The worker delivers the in-app notice. Refund execution is still pending.
+To try repeated callbacks, append `--reservex.simulator.scenario=DUPLICATE_SUCCESS` to the JAR command in the [local demo](#optional-staff-demo). See [M5B verification](docs/verification/m5b.md) for timeouts, crash recovery and the SQL checks. The booking transaction issues ticket records and queues a notice. The worker delivers the in-app notice.
+
+## Cancel a booking
+
+Use **Midnight Frequencies** with a published show at least 24 hours away. Soundcheck Live is already inside the cutoff.
+
+1. Buy A5 and A6. Open **Booking details** → **Cancel booking**. Check both seat labels and ₹9,998. **Keep booking** or Escape leaves both tickets valid.
+2. **Confirm cancellation** releases both seats and voids both tickets together. Reopen **My bookings** → **Cancelled** to check the refund. The purchase stays recorded as successful even after the full refund completes. No admission or print code remains available.
+3. Try the [cancellation request](tests/bruno/accounts/20-cancel.bru) in Bruno. The owner sends `POST /api/v1/bookings/{id}/cancel` with the session, Origin, CSRF token, an `Idempotency-Key` and `{"confirm":true}`. [Repeat the request](tests/bruno/accounts/21-retry-cancel.bru) with the same key to recover the original queued receipt. [Read the booking](tests/bruno/accounts/22-refund-status.bru) for current progress.
+
+To interrupt the first refund reply locally, append `--reservex.simulator.refund-scenario=TIMEOUT` to the JAR command. The worker looks up the existing operation before retrying. Use `FAIL_ONCE` for a refusal followed by a successful retry. A confirmed refusal permits a new operation key. After five failed deliveries automatic retries stop. An unknown outcome shows **Refund needs review**. A definitive refusal shows **Refund failed**. Neither outcome reopens the booking. See [refund recovery checks](docs/verification/m5.md).
 
 ## Run the reservation integration tests
 
@@ -224,7 +236,7 @@ scripts/toolchain.sh test-holds
 scripts/toolchain.sh db-up
 ```
 
-Testcontainers starts isolated PostgreSQL 17.12 databases, applies V1–V6.1 and removes the containers on normal completion. The suite runs 24 reservation, [17 payment](api/src/test/java/com/reservex/payment/PaymentIT.java), [11 recovery](api/src/test/java/com/reservex/payment/PaymentRecoveryIT.java) and [six booking and admission checks](api/src/test/java/com/reservex/reservation/AdmissionIT.java). The saved Compose volume is separate. Run `scripts/toolchain.sh db-up` to restore the development service even if a test fails. See [M4B](docs/verification/m4b.md) for T01–T03 and the duplicate-owner query, and [M4C](docs/verification/m4c.md) for T04, a real five-minute run and scheduled cleanup.
+Testcontainers starts isolated PostgreSQL 17.12 databases, applies V1–V6.1 and removes the containers on normal completion. The suite runs 24 reservation, [17 payment](api/src/test/java/com/reservex/payment/PaymentIT.java), [11 recovery](api/src/test/java/com/reservex/payment/PaymentRecoveryIT.java), [six booking and admission checks](api/src/test/java/com/reservex/reservation/AdmissionIT.java), [six cancellations](api/src/test/java/com/reservex/reservation/CancellationIT.java), [four refund recovery tests](api/src/test/java/com/reservex/payment/RefundRecoveryIT.java) and [one scheduled retry](api/src/test/java/com/reservex/payment/RefundWorkerIT.java). The saved Compose volume is separate. Run `scripts/toolchain.sh db-up` to restore the development service even if a test fails. See [M4B](docs/verification/m4b.md) for T01–T03 and the duplicate-owner query, and [M4C](docs/verification/m4c.md) for T04, a real five-minute run and scheduled cleanup.
 
 ## Run the browser and API tests
 
@@ -235,9 +247,9 @@ npx playwright install chromium --only-shell --no-remove
 npm run test:e2e
 ```
 
-The test command type-checks and bundles the app, starts a local preview on **4173**, then stops that preview. The real API must be available. Without the demo password, 20 checks run and 23 require local fixtures. The ticket suite disables screenshots, traces and video. Other failure screenshots stay in `tests/e2e/test-results/`.
+The test command type-checks and bundles the app, starts a local preview on **4173**, then stops that preview. The real API must be available. Without the demo password, 20 checks run and 25 require local fixtures. The ticket and cancellation suites disable screenshots, traces and video. Other failure screenshots stay in `tests/e2e/test-results/`.
 
-For **43 browser tests**, run the API with the local profile, a fresh standard demo catalog, the default success scenario and no optional entry show. The three seeded discovery tests expect both Riverlight nights to be on sale, with Rooftop Sessions still upcoming. The four staff tests publish a fictional event in an isolated venue. The 13 [reservation checks](tests/e2e/reservations.spec.ts) use the demo customers. The [purchase tests](tests/e2e/tickets.spec.ts) book C3, C4 and B8. Keep the default single worker so discovery counts and holds do not interfere. Run on a disposable local database with no active demo holds. Supply the same private password in a second zsh terminal.
+For **45 browser tests**, run the API with the local profile, a fresh standard demo catalog, the default success scenario and no optional entry show. The three seeded discovery tests expect both Riverlight nights to be on sale, with Rooftop Sessions still upcoming. The four staff tests publish a fictional event in an isolated venue. The 13 [reservation checks](tests/e2e/reservations.spec.ts) use the demo customers. The [purchase tests](tests/e2e/tickets.spec.ts) book C3, C4 and B8. The [two cancellation tests](tests/e2e/z-cancellation.spec.ts) include a purchase and release of A8 and A9 on the second night. Keep the default single worker so discovery counts and holds do not interfere. Run on a disposable local database with no active demo holds. Supply the same private password in a second zsh terminal.
 
 ```sh
 read -rs 'demo_password?Local demo password ' && echo
@@ -245,11 +257,11 @@ RESERVEX_DEMO_PASSWORD="$demo_password" npm run test:e2e
 unset demo_password
 ```
 
-Run the **44th test** separately against a fresh [entry demo](#buy-and-check-in) using both flags shown there. Before unsetting the password, run `RESERVEX_ENTRY_DEMO=1 RESERVEX_DEMO_PASSWORD="$demo_password" npm run test:e2e -- tickets.spec.ts --grep "Live entry"`. This phone test buys and redeems A5 and A6 at Soundcheck Live.
+Run the **46th test** separately against a fresh [entry demo](#buy-and-check-in) using both flags shown there. Before unsetting the password, run `RESERVEX_ENTRY_DEMO=1 RESERVEX_DEMO_PASSWORD="$demo_password" npm run test:e2e -- tickets.spec.ts --grep "Live entry"`. This phone test buys and redeems A5 and A6 at Soundcheck Live.
 
 The [staff tests](tests/e2e/moderation.spec.ts) exercise submission, revision, approval and guest discovery in separate sessions. The [discovery tests](tests/e2e/discovery.spec.ts) include keyboard navigation, date and price matching, slow and failed reads, stale links and sales deadline refresh. The interruption, sold-out and deadline scenarios use controlled browser responses.
 
-Run [the Bruno collection](tests/bruno/) in order with cookies enabled. With the demo pair available it runs 26 checks across 24 requests. An empty catalog runs 14 checks and skips 12 demo requests. The [accounts folder](tests/bruno/accounts/) uses a random fictional customer with a temporary password in memory. Browser and Bruno tests create data in the database used by the running API. They never delete existing accounts. See the [M3 verification record](docs/verification/m3.md) for earlier local checks.
+Run [the Bruno collection](tests/bruno/) in order with cookies enabled. With the demo pair available it runs 29 checks across 27 requests. An empty catalog runs 14 checks and skips 15 demo requests. The [accounts folder](tests/bruno/accounts/) uses a random fictional customer with a temporary password in memory. Browser and Bruno tests create data in the database used by the running API. They never delete existing accounts. See the [M3 verification record](docs/verification/m3.md) for earlier local checks.
 
 ## Verify recovery
 
@@ -289,7 +301,7 @@ If a later build cannot connect, repeat step 1. Keep applied migration files unc
 | [api/src/test/java/com/reservex/reservation/](api/src/test/java/com/reservex/reservation/) | Database rules and [authenticated reservation races](api/src/test/java/com/reservex/reservation/ReservationIT.java). |
 | [api/src/main/java/com/reservex/account/](api/src/main/java/com/reservex/account/) | Session security, registration, profile permissions and [account tests](api/src/test/java/com/reservex/account/AccountHttpTests.java). |
 | [api/src/main/java/com/reservex/catalog/](api/src/main/java/com/reservex/catalog/) | Venues, performances, inventory, moderation, [public search](api/src/main/java/com/reservex/catalog/Discovery.java) and [tests](api/src/test/java/com/reservex/catalog/). |
-| [api/src/main/java/com/reservex/payment/](api/src/main/java/com/reservex/payment/) | Payment polling, simulator ledger, booking confirmation, refund requests and delivery worker. |
+| [api/src/main/java/com/reservex/payment/](api/src/main/java/com/reservex/payment/) | Payment polling, simulator ledger, booking confirmation, cancellation, refund processing and delivery worker. |
 | [api/src/main/java/com/reservex/ticket/](api/src/main/java/com/reservex/ticket/) | Booking history, private QR rendering, printing, credential digests and online admission. |
 | [api/src/main/java/com/reservex/db/](api/src/main/java/com/reservex/db/) | Short transactions with bounded retries for holds, payments and simulator operations. |
 | [api/src/main/java/com/reservex/http/](api/src/main/java/com/reservex/http/) | Shared API error responses. |
@@ -310,7 +322,7 @@ If a later build cannot connect, repeat step 1. Keep applied migration files unc
 
 The local project notes include `STATUS.md` for progress, `LEARNING.md` for walkthroughs and `INTERVIEW.md` for practice. The original Stitch prototypes live separately under `.stitch/`.
 
-Next, M5D covers full-order cancellation, simulated refund processing and safe retries.
+Next, M6A covers reporting and indexes. It will separate gross receipts, net collections, occupied seats and used tickets.
 
 ## Check the local setup on macOS
 

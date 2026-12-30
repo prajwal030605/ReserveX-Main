@@ -20,7 +20,12 @@ tests {
     expect(res.body.bookingRef).to.match(/^RX-/);
     expect(res.body.paymentStatus).to.equal("SUCCEEDED");
     expect(res.body.totalPaise).to.equal(Number(bru.getVar("total")));
+    expect(res.body.canCancel).to.equal(true);
+    expect(res.body.ticketStatus).to.equal("VALID");
+    expect(res.body.refundId).to.equal(null);
     expect(res.body.refundStatus).to.equal(null);
+    expect(res.body.refundAttempts).to.equal(0);
+    expect(res.body.refundCompletedAt).to.equal(null);
     expect(res.body).not.to.have.property("credential");
   });
 }

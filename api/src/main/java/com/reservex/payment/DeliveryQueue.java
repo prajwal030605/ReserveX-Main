@@ -21,12 +21,20 @@ class DeliveryQueue {
     }
 
     Optional<Claim> claim(UUID payment) {
+        return claim(payment, false);
+    }
+
+    Optional<Claim> claimRefund(UUID refund) {
+        return claim(refund, true);
+    }
+
+    private Optional<Claim> claim(UUID aggregate, boolean refund) {
         String owner = UUID.randomUUID().toString();
         return transactions.run("DELIVERY_BUSY", () -> db.query("""
                 WITH candidate AS (
                     SELECT id FROM outbox_events
-                    WHERE topic IN ('PAYMENT_REQUESTED', 'BOOKING_CONFIRMED')
-                      AND (?::uuid IS NULL OR (topic = 'PAYMENT_REQUESTED' AND aggregate_id = ?))
+                    WHERE (topic = ? OR (topic = 'BOOKING_CONFIRMED' AND ?))
+                      AND (?::uuid IS NULL OR aggregate_id = ?)
                       AND ((status = 'READY' AND available_at <= statement_timestamp())
                         OR (status = 'RUNNING' AND lease_until <= statement_timestamp()))
                     ORDER BY available_at, id LIMIT 1 FOR UPDATE SKIP LOCKED
@@ -36,12 +44,18 @@ class DeliveryQueue {
                 FROM candidate WHERE e.id = candidate.id
                 RETURNING e.id, e.aggregate_id, e.topic
                 """, (rs, n) -> new Claim(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class),
-                rs.getString(3), owner), payment, payment, owner).stream().findFirst());
+                rs.getString(3), owner), refund ? "REFUND_REQUESTED" : "PAYMENT_REQUESTED",
+                !refund && aggregate == null, aggregate, aggregate, owner).stream().findFirst());
     }
 
     // A stale process cannot acknowledge or reschedule another worker's lease.
     boolean finish(Claim claim, String error) {
-        return transactions.run("DELIVERY_BUSY", () -> db.update("""
+        return transactions.run("DELIVERY_BUSY", () -> finishLocked(claim, error));
+    }
+
+    // The refund result and lease acknowledgement share one transaction.
+    boolean finishLocked(Claim claim, String error) {
+        return db.update("""
                 UPDATE outbox_events SET
                     status = CASE WHEN ?::text IS NULL THEN 'DONE' WHEN attempts >= 4 THEN 'DEAD' ELSE 'READY' END,
                     available_at = CASE WHEN ?::text IS NULL THEN available_at ELSE clock_timestamp()
@@ -50,7 +64,7 @@ class DeliveryQueue {
                     lease_owner = NULL, lease_until = NULL, attempts = attempts + 1,
                     last_error = ?, updated_at = clock_timestamp()
                 WHERE id = ? AND status = 'RUNNING' AND lease_owner = ? AND lease_until > clock_timestamp()
-                """, error, error, error, error, claim.event(), claim.owner()) == 1);
+                """, error, error, error, error, claim.event(), claim.owner()) == 1;
     }
 
     // Older dispatches could be marked DONE before the notification arrived. Reopen only unresolved

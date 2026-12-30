@@ -5,8 +5,8 @@ import { price, when } from '../catalog'
 import { seatPath } from '../reservation/api'
 import { useDeadline } from '../reservation/Checkout'
 import { useSnapshot } from '../reservation/snapshot'
-import { confirmed, pay, receipt } from './api'
-import { BookingPage, Policy, ReadIssue, Receipt, Refund } from './Receipt'
+import { confirmed, pay, receipt, refundPending } from './api'
+import { BookingPage, Policy, ReadIssue, Receipt } from './Receipt'
 
 export function Payment() {
   return <BookingPage title="Simulated payment" view={id => <Progress id={id} />} />
@@ -23,13 +23,17 @@ function Progress({ id }: { id: string }) {
   const [uncertain, setUncertain] = useState(false)
 
   useEffect(() => {
-    if (!pending || loading || error) return
+    if ((!pending && !refundPending(booking)) || loading || error) return
     const handle = setTimeout(refresh, 2000)
     return () => clearTimeout(handle)
-  }, [pending, loading, error, refresh])
+  }, [booking, pending, loading, error, refresh])
 
   if (!booking) return <ReadIssue {...snapshot} />
   const detail = '/bookings/' + id
+  if (booking.status === 'CANCELLED' || booking.refundNeedsReview
+    || booking.refundStatus === 'SUCCEEDED' || booking.refundStatus === 'FAILED') {
+    return <Navigate replace to={detail} />
+  }
   if (confirmed(booking)) return <Navigate replace to={detail + '/confirmed'} />
   const expired = booking.status === 'EXPIRED' || seconds === 0
   const payable = booking.status === 'HELD' && booking.showStatus === 'PUBLISHED'
@@ -78,7 +82,8 @@ function Progress({ id }: { id: string }) {
         <RefreshCw aria-hidden /> Check payment status</button>
       <Link className="nav-link" to={detail}>View payment details</Link>
     </> : booking.refundStatus ? <>
-      <Refund /><Link className="primary-action" to={detail}>View refund details</Link>
+      <p className="wallet-info">Your seats were released. A simulated refund is in progress.</p>
+      <Link className="primary-action" to={detail}>View refund details</Link>
     </> : payable ? <>
       <Policy booking={booking} />
       {failed && <p role="alert">The simulated payment failed. Try again before the hold ends.</p>}

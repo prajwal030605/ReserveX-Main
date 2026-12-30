@@ -98,6 +98,7 @@ function Receipt({ id }: { id: string }) {
   }
   const released = closed === 'RELEASED' || hold?.status === 'RELEASED'
   if (hold?.status === 'CONFIRMED') return <Navigate replace to={'/bookings/' + id + '/confirmed'} />
+  if (hold?.status === 'CANCELLED') return <Navigate replace to={'/bookings/' + id} />
   if (hold?.paymentPending || (snapshot.data && 'reviewPayment' in snapshot.data)) {
     return <Navigate replace to={'/checkout/' + id + '/pay'} />
   }

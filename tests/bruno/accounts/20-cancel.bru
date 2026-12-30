@@ -1,0 +1,43 @@
+meta {
+  name: Cancel the entire booking
+  type: http
+  seq: 20
+}
+
+post {
+  url: {{baseUrl}}/api/v1/bookings/{{heldOrder}}/cancel
+  body: json
+  auth: none
+}
+
+headers {
+  Origin: {{baseUrl}}
+  X-CSRF-TOKEN: {{csrf}}
+  Idempotency-Key: cancel-{{heldOrder}}
+}
+
+body:json {
+  {
+    "confirm": true
+  }
+}
+
+script:pre-request {
+  if (!bru.getVar("heldOrder")) bru.runner.skipRequest();
+}
+
+script:post-response {
+  if (res.status === 200) bru.setVar("refundId", res.body.refundId);
+}
+
+tests {
+  test("Both tickets are cancelled for the full payment amount", () => {
+    expect(res.status).to.equal(200);
+    expect(res.body.orderId).to.equal(bru.getVar("heldOrder"));
+    expect(res.body.status).to.equal("CANCELLED");
+    expect(res.body.amountPaise).to.equal(Number(bru.getVar("total")));
+    expect(res.body.currency).to.equal("INR");
+    expect(res.body.refundId).to.match(/^[a-f0-9-]{36}$/);
+    expect(res.body.refundStatus).to.equal("QUEUED");
+  });
+}

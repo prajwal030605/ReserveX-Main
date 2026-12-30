@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: ReserveX local API
-  version: 1.10.0
+  version: 1.11.0
 servers:
   - url: http://127.0.0.1:8080
 paths:
@@ -409,7 +409,10 @@ paths:
       operationId: getBooking
       summary: Read an owned order including an unpaid hold or a late refund
       security: [{ session: [] }]
-      description: Returns the applied payment when present, otherwise the latest attempt. Only a confirmed order with a booking reference is a booking. The original expiry stays fixed.
+      description: |
+        Returns the applied payment when present, otherwise the latest attempt.
+        A cancelled booking retains its reference and successful payment. Check refundStatus
+        and refundCompletedAt separately to track the full simulated refund.
       responses:
         '200':
           description: Booking and payment status.
@@ -422,6 +425,53 @@ paths:
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Retry' }
+  /api/v1/bookings/{id}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/ObjectId'
+    post:
+      operationId: cancelBooking
+      summary: Cancel all seats in an owned booking and queue a full simulated refund
+      security: [{ session: [], csrf: [] }]
+      description: |
+        Confirm the entire booking at or before cancelUntil, 24 hours before the show.
+        The server checks eligibility again under lock. A successful cancellation releases
+        all seats, voids all tickets and queues a refund for the original payment amount.
+        Retry a lost response with the same key and order to receive the original receipt.
+        GET /api/v1/bookings/{id} shows the current refund status.
+        A missing key or confirmation returns 400. A false confirmation returns 422 CONFIRM_REQUIRED.
+        Conflicts include KEY_REUSED, ALREADY_CANCELLED, CANCELLATION_CLOSED, TICKET_USED
+        and NOT_CANCELLABLE. Missing and foreign orders both return 404.
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, pattern: '^[A-Za-z0-9._:-]{1,128}$' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [confirm]
+              properties:
+                confirm: { type: boolean, enum: [true] }
+      responses:
+        '200':
+          description: Original cancellation receipt, including the refund reference.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Cancellation' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
         '503': { $ref: '#/components/responses/Retry' }
   /api/v1/bookings/{id}/tickets:
     parameters:
@@ -1001,7 +1051,7 @@ components:
     Booking:
       type: object
       additionalProperties: false
-      required: [orderId, showId, title, venueName, city, timezone, startsAt, endsAt, cancelUntil, expiresAt, serverNow, status, showStatus, bookingRef, seatLabels, totalPaise, currency, paymentId, paymentStatus, refundStatus]
+      required: [orderId, showId, title, venueName, city, timezone, startsAt, endsAt, cancelUntil, canCancel, expiresAt, serverNow, status, showStatus, bookingRef, ticketStatus, seatLabels, totalPaise, currency, paymentId, paymentStatus, refundId, refundStatus, refundAttempts, refundCompletedAt, refundNeedsReview]
       properties:
         orderId: { type: string, format: uuid }
         showId: { type: string, format: uuid }
@@ -1012,17 +1062,40 @@ components:
         startsAt: { type: string, format: date-time }
         endsAt: { type: string, format: date-time }
         cancelUntil: { type: string, format: date-time }
+        canCancel: { type: boolean, description: Eligibility at the time of this read. Rechecked during cancellation. }
         expiresAt: { type: string, format: date-time }
         serverNow: { type: string, format: date-time }
         status: { type: string, enum: [HELD, EXPIRED, RELEASED, CONFIRMED, CANCELLED] }
         showStatus: { type: string, enum: [PUBLISHED, CANCELLED, ENDED, DRAFT] }
         bookingRef: { type: string, nullable: true }
+        ticketStatus:
+          type: string
+          nullable: true
+          enum: [VALID, USED, VOID, MIXED, null]
+          description: Null before ticket issuance. MIXED means seats have different ticket states.
         seatLabels: { type: array, minItems: 1, maxItems: 6, items: { type: string } }
         totalPaise: { type: integer, format: int64, minimum: 1 }
         currency: { type: string, enum: [INR] }
         paymentId: { type: string, format: uuid, nullable: true }
         paymentStatus: { type: string, nullable: true, enum: [PENDING, SUCCEEDED, FAILED, null] }
+        refundId: { type: string, format: uuid, nullable: true }
         refundStatus: { type: string, nullable: true, enum: [QUEUED, PROCESSING, SUCCEEDED, FAILED, null] }
+        refundAttempts: { type: integer, minimum: 0, description: Zero until the first refund attempt. }
+        refundCompletedAt: { type: string, format: date-time, nullable: true }
+        refundNeedsReview:
+          type: boolean
+          description: True when a QUEUED or PROCESSING refund has a DEAD outbox event after delivery retries are exhausted.
+    Cancellation:
+      type: object
+      additionalProperties: false
+      required: [orderId, status, refundId, amountPaise, currency, refundStatus]
+      properties:
+        orderId: { type: string, format: uuid }
+        status: { type: string, enum: [CANCELLED] }
+        refundId: { type: string, format: uuid }
+        amountPaise: { type: integer, format: int64, minimum: 1 }
+        currency: { type: string, enum: [INR] }
+        refundStatus: { type: string, enum: [QUEUED] }
     BookingHistory:
       type: object
       additionalProperties: false

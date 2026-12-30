@@ -15,9 +15,11 @@ import org.springframework.stereotype.Component;
 class PaymentWorker {
     private static final Logger log = LoggerFactory.getLogger(PaymentWorker.class);
     private final PaymentDispatch dispatch;
+    private final RefundDispatch refunds;
 
-    PaymentWorker(PaymentDispatch dispatch) {
+    PaymentWorker(PaymentDispatch dispatch, RefundDispatch refunds) {
         this.dispatch = dispatch;
+        this.refunds = refunds;
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -35,6 +37,11 @@ class PaymentWorker {
             dispatch.drain(startup);
         } catch (RuntimeException failure) {
             log.warn("Payment worker deferred type={}", failure.getClass().getSimpleName());
+        }
+        try {
+            refunds.drain();
+        } catch (RuntimeException failure) {
+            log.warn("Refund worker deferred type={}", failure.getClass().getSimpleName());
         }
     }
 }

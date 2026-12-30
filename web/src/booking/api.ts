@@ -6,7 +6,10 @@ export type Booking = {
   startsAt: string, endsAt: string, cancelUntil: string, expiresAt: string, serverNow: string,
   status: 'HELD' | 'CONFIRMED' | 'CANCELLED' | 'EXPIRED' | 'RELEASED', showStatus: string,
   bookingRef: string | null, seatLabels: string[], totalPaise: number, currency: 'INR',
-  paymentId: string | null, paymentStatus: 'PENDING' | 'SUCCEEDED' | 'FAILED' | null, refundStatus: string | null,
+  paymentId: string | null, paymentStatus: 'PENDING' | 'SUCCEEDED' | 'FAILED' | null,
+  canCancel: boolean, ticketStatus: 'VALID' | 'USED' | 'MIXED' | 'VOID' | null,
+  refundId: string | null, refundStatus: 'QUEUED' | 'PROCESSING' | 'FAILED' | 'SUCCEEDED' | null,
+  refundAttempts: number, refundCompletedAt: string | null, refundNeedsReview: boolean,
 }
 export type Pass = {
   id: string, ticketRef: string, label: string, section: string, status: 'VALID' | 'USED' | 'VOID' | 'EXPIRED',
@@ -20,6 +23,13 @@ function check(booking: Booking, id: string) {
     || ![booking.startsAt, booking.endsAt, booking.cancelUntil, booking.expiresAt, booking.serverNow]
       .every(value => Number.isFinite(Date.parse(value)))
     || !['HELD', 'CONFIRMED', 'CANCELLED', 'EXPIRED', 'RELEASED'].includes(booking.status)
+    || typeof booking.canCancel !== 'boolean'
+    || (booking.ticketStatus !== null && !['VALID', 'USED', 'MIXED', 'VOID'].includes(booking.ticketStatus))
+    || (booking.refundStatus !== null && !['QUEUED', 'PROCESSING', 'FAILED', 'SUCCEEDED'].includes(booking.refundStatus))
+    || (booking.refundId !== null && !validId(booking.refundId))
+    || !Number.isSafeInteger(booking.refundAttempts) || booking.refundAttempts < 0
+    || typeof booking.refundNeedsReview !== 'boolean'
+    || (booking.refundCompletedAt !== null && !Number.isFinite(Date.parse(booking.refundCompletedAt)))
     || !(booking.paymentStatus === null ? booking.paymentId === null
       : ['PENDING', 'SUCCEEDED', 'FAILED'].includes(booking.paymentStatus) && validId(booking.paymentId ?? ''))) {
     throw new Error('Incomplete receipt')
@@ -41,6 +51,17 @@ export async function receipt(id: string) {
 
 export const confirmed = (b: Booking) => b.status === 'CONFIRMED' && b.showStatus !== 'CANCELLED'
   && b.paymentStatus === 'SUCCEEDED' && !!b.bookingRef
+
+export const refundPending = (booking?: Booking) =>
+  !booking?.refundNeedsReview && (booking?.refundStatus === 'QUEUED' || booking?.refundStatus === 'PROCESSING')
+
+export async function cancelBooking(orderId: string) {
+  // One whole-order cancellation. The same key works across reloads and lost replies.
+  await request('/bookings/' + orderId + '/cancel', {
+    method: 'POST', body: JSON.stringify({ confirm: true }),
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': await refreshToken(), 'Idempotency-Key': 'cancel:' + orderId },
+  })
+}
 
 export async function passes(id: string) {
   const page: { booking: Booking, tickets: Pass[] } = await (await request('/bookings/' + id + '/tickets')).json()

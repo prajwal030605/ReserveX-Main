@@ -1,0 +1,37 @@
+meta {
+  name: Read the current refund status
+  type: http
+  seq: 22
+}
+
+get {
+  url: {{baseUrl}}/api/v1/bookings/{{heldOrder}}
+  body: none
+  auth: none
+}
+
+script:pre-request {
+  if (!bru.getVar("refundId")) bru.runner.skipRequest();
+}
+
+tests {
+  test("Tickets stay void while the simulator processes the refund", () => {
+    expect(res.status).to.equal(200);
+    expect(res.body.orderId).to.equal(bru.getVar("heldOrder"));
+    expect(res.body.status).to.equal("CANCELLED");
+    expect(res.body.canCancel).to.equal(false);
+    expect(res.body.ticketStatus).to.equal("VOID");
+    expect(res.body.seatLabels).to.have.members(["A5", "A6"]);
+    expect(res.body.paymentId).to.equal(bru.getVar("paymentId"));
+    expect(res.body.paymentStatus).to.equal("SUCCEEDED");
+    expect(res.body.refundId).to.equal(bru.getVar("refundId"));
+    expect(res.body.refundStatus).to.be.oneOf(["QUEUED", "PROCESSING", "SUCCEEDED"]);
+    expect(res.body.refundAttempts).to.be.at.least(0);
+    if (res.body.refundStatus === "SUCCEEDED") {
+      expect(res.body.refundAttempts).to.be.at.least(1);
+      expect(Number.isFinite(Date.parse(res.body.refundCompletedAt))).to.equal(true);
+    } else {
+      expect(res.body.refundCompletedAt).to.equal(null);
+    }
+  });
+}

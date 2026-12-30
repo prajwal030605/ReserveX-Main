@@ -1,4 +1,4 @@
-import { CalendarDays, MapPin, Ticket } from 'lucide-react'
+import { CalendarDays, CircleAlert, CircleCheck, Clock3, MapPin, Ticket } from 'lucide-react'
 import { useEffect, type ReactNode } from 'react'
 import { Navigate, useLocation, useParams } from 'react-router'
 import { authLink } from '../account/destination'
@@ -73,6 +73,27 @@ export function Policy({ booking: b }: { booking: Booking }) {
     <time dateTime={b.cancelUntil}>{schedule(b, b.cancelUntil)}</time>.</p>
 }
 
-export function Refund() {
-  return <p className="wallet-info">Your seats were released. A simulated refund is in progress.</p>
+export function Refund({ booking: b, refresh, loading }: { booking: Booking, refresh: () => void, loading: boolean }) {
+  if (!b.refundStatus) return null
+  const review = b.refundNeedsReview
+  const done = !review && b.refundStatus === 'SUCCEEDED'
+  const failed = !review && b.refundStatus === 'FAILED'
+  const Icon = done ? CircleCheck : review || failed ? CircleAlert : Clock3
+  const label = review ? 'needs review' : done ? 'completed' : b.refundStatus.toLowerCase()
+  return <section className="refund-summary" data-status={review ? 'REVIEW' : b.refundStatus} aria-labelledby="refund-title">
+    <div className="guide-row" role="status" aria-atomic="true">
+      <h2 id="refund-title"><Icon aria-hidden />Refund <span>{label}</span></h2>
+      <strong>{price(b.totalPaise)}</strong>
+    </div>
+    {review ? <p>We could not verify the refund outcome. Keep your reference and check back for updates.</p>
+      : done ? <p>Full simulated refund completed{b.refundCompletedAt && <> on <time dateTime={b.refundCompletedAt}>
+      {schedule(b, b.refundCompletedAt)}</time></>}.</p>
+      : failed ? <p>Your seats remain released. Keep the refund reference and check back for updates.</p>
+      : <p>Your seats were released. A simulated refund is in progress.</p>}
+    {b.refundId && <Reference label="Refund reference" value={b.refundId} />}
+    <div className="guide-row">
+      <span>Refund attempts · {b.refundAttempts}</span>
+      {!done && <button disabled={loading} className="nav-link" onClick={refresh}>Check refund status</button>}
+    </div>
+  </section>
 }
