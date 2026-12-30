@@ -53,3 +53,29 @@ Progress and diagnostics go to standard error. Standard output contains one JSON
 [browse.js](browse.js) uses the event and show IDs read from the new database. [contend.py](contend.py) checks that the server has the same show and seat IDs before it registers anyone. Both use a fixed loopback address, direct connections and zero redirects. k6 usage reporting is disabled. [invariants.sql](invariants.sql) checks both the catalog and the effects of the requests. HTTP success alone cannot prove ownership.
 
 Stop with **Ctrl+C** if memory or disk runs low, the machine becomes unresponsive or the API fails. An incomplete trial cannot serve as a baseline. Check a nonzero exit before interpreting any output. A forced process kill may leave an isolated database behind. Do not reset the Compose volume to clear a test.
+
+## Compare Valkey with the normal catalog
+
+The [M7C comparison](../../docs/verification/m7c.md) uses this same k6 workload on a single build. The experiment runs only through [compare.py](compare.py). The normal build has no Jedis dependency or cache service. Keep the standard application and your data separate from this experiment.
+
+1. Follow the prerequisites above. Keep loopback ports 8081 and 16379 free. Use a separate checkout for the experiment if a Java process is already running from `api/target`.
+2. Pull the pinned Valkey image into the **ReserveX VM**. Package the benchmark JAR with Spring Boot's managed Jedis client. [ValkeyDiscovery.java](ValkeyDiscovery.java) stays outside the application JAR. The driver compiles that class into its own temporary classpath.
+3. Run the offline checks, short pair, full comparison and recovery drill from the repository root. Stop if a command fails. Let the timed trials run alone on the machine.
+
+```sh
+docker -H "unix://$HOME/.reservex/colima/reservex/docker.sock" pull \
+  valkey/valkey@sha256:082126f460d612af52b7266ca1b20e870a2f03487c680fabd1d6c053f6d2d6b1
+(cd api && ./mvnw -B -ntp -Pvalkey-benchmark -DskipTests package)
+python3 -B -m unittest discover -s tests/load
+python3 -B tests/load/compare.py smoke
+python3 -B tests/load/compare.py baseline
+python3 -B tests/load/compare.py recovery
+```
+
+**Comparison.** Allow about 16 minutes for six trials. Each trial uses a new API, empty database and freshly seeded catalog. The order is off/on, on/off, off/on. The driver prints the JAR digest and progress on standard error and writes one JSON record per completed trial on standard output. Only a successful exit counts. Record the revision with `git rev-parse HEAD`. The script checks sustained users, request failures, pool timeouts, unchanged data and actual cache activity. Hit counts include the ramp and initial probes.
+
+**Isolation.** [valkey_local.py](valkey_local.py) creates a memory-limited, nonpersistent container for each enabled run. A temporary SSH tunnel across the local VM exposes Valkey on IPv4 loopback. The driver compares the process ID reported by Valkey through both paths before starting the API. It checks the container ID and ownership label before cleanup. No VM port rules, persistent volumes or public endpoints are added.
+
+**Recovery.** [recovery.py](recovery.py) exercises publication, show cancellation, a missing key, corrupt JSON, cache loss during a hold and simulated purchase, and a cold cache restart. It checks the final allocation, payment, charge, ticket and refund counts independently with SQL. The control and experiment share only this drill's disposable catalog.
+
+Run the [100-buyer test](contend.py) separately via `python3 -B tests/load/run.py race`. It measures the normal database transaction. To return to the ordinary API package, run `(cd api && ./mvnw -B -ntp clean verify)` with the usual local databases available.

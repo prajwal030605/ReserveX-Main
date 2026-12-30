@@ -37,6 +37,8 @@ public final class PoolProbe implements IMetricsTracker {
                 timeouts = 0;
                 System.out.println("PROBE RESET");
             }
+            case "CPU" -> System.out.println("PROBE " + ProcessHandle.current().info()
+                    .totalCpuDuration().orElseThrow().toNanos());
             case "REPORT" -> {
                 Collections.sort(samples);
                 System.out.printf(Locale.ROOT,

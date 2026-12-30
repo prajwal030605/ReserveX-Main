@@ -26,10 +26,11 @@ class Discovery {
     record Results(List<Card> items, String nextCursor) {}
     record Detail(UUID id, String title, String slug, String category, String description, List<Performance> shows,
                   int holdSeconds, int maxSeats) {}
+    record Row(UUID id, String title, String slug, String category, String description, Performance show, Long offer) {}
 
     // One snapshot for dates, sales state and actual unblocked prices. No private event or account fields.
     private static final String PUBLIC_SHOWS = """
-            SELECT e.id, e.title, e.slug, e.category, e.description, h.id AS show_id, h.starts_at, h.ends_at,
+            SELECT e.id, %s, h.id AS show_id, h.starts_at, h.ends_at,
                    h.sales_open_at, h.sales_close_at, v.name, v.address, v.city, v.timezone, statement_timestamp() AS as_of,
                    inventory.*
             FROM events e JOIN shows h ON h.event_id = e.id JOIN venues v ON v.id = h.venue_id
@@ -81,8 +82,8 @@ class Discovery {
                 .addValue("city", filters.city()).addValue("day", filters.date())
                 .addValue("afterTime", after == null ? null : Timestamp.from(after.time()))
                 .addValue("afterId", after == null ? null : after.id()).addValue("limit", limit + 1);
-        var rows = db.query(SEARCH, params, (rs, n) -> new Card(rs.getObject("id", UUID.class), rs.getString("title"),
-                rs.getString("slug"), rs.getString("category"), performance(rs), rs.getObject("offer", Long.class)));
+        var rows = read(SEARCH, params).stream()
+                .map(r -> new Card(r.id(), r.title(), r.slug(), r.category(), r.show(), r.offer())).toList();
         if (rows.size() <= limit) return new Results(rows, null);
         var last = rows.get(limit - 1);
         return new Results(rows.subList(0, limit), new Position(last.nextShow().startsAt(), last.id()).encode());
@@ -90,9 +91,7 @@ class Discovery {
 
     Detail event(UUID id) {
         var sql = PUBLIC_SHOWS + " AND e.id = :id ORDER BY h.starts_at, h.id";
-        record Row(String title, String slug, String category, String description, Performance show) {}
-        var rows = db.query(sql, prices(null, null).addValue("id", id), (rs, n) -> new Row(rs.getString("title"),
-                rs.getString("slug"), rs.getString("category"), rs.getString("description"), performance(rs)));
+        var rows = read(sql, prices(null, null).addValue("id", id));
         if (rows.isEmpty()) {
             throw new ApiFailure(HttpStatus.NOT_FOUND, "EVENT_NOT_FOUND", "This event is unavailable. Browse other events.");
         }
@@ -101,12 +100,20 @@ class Discovery {
                 rows.stream().map(Row::show).toList(), 300, 6);
     }
 
+    // Only the projection varies in the local benchmark. Filters and values always use bound parameters.
+    List<Row> read(String query, MapSqlParameterSource params) {
+        var sql = query.formatted("e.title, e.slug, e.category, e.description");
+        return db.query(sql, params, (rs, n) -> new Row(rs.getObject("id", UUID.class), rs.getString("title"),
+                rs.getString("slug"), rs.getString("category"), rs.getString("description"),
+                performance(rs), rs.getObject("offer", Long.class)));
+    }
+
     private static MapSqlParameterSource prices(Long min, Long max) {
         return new MapSqlParameterSource().addValue("minimum", min == null ? 0L : min)
                 .addValue("maximum", max == null ? Long.MAX_VALUE : max);
     }
 
-    private static Performance performance(ResultSet rs) throws SQLException {
+    static Performance performance(ResultSet rs) throws SQLException {
         var now = rs.getTimestamp("as_of").toInstant();
         var open = rs.getTimestamp("sales_open_at").toInstant();
         var close = rs.getTimestamp("sales_close_at").toInstant();

@@ -80,6 +80,19 @@
         </dependency>
     </dependencies>
 
+    <!-- Only the isolated load runner supplies the Valkey implementation. -->
+    <profiles>
+        <profile>
+            <id>valkey-benchmark</id>
+            <dependencies>
+                <dependency>
+                    <groupId>redis.clients</groupId>
+                    <artifactId>jedis</artifactId>
+                </dependency>
+            </dependencies>
+        </profile>
+    </profiles>
+
     <build>
         <plugins>
             <plugin>

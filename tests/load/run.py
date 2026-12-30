@@ -74,13 +74,14 @@ def compile_probe(work):
 class Api:
     def __init__(self, work, cp, db):
         self.log = work / "api.log"
+        self.demo_password = secrets.token_hex(24)
         self.command = ["java", "-Xmx384m", "-XX:+ExitOnOutOfMemoryError", "-cp", cp, "PoolProbe", db]
         self.work = work
 
     def __enter__(self):
         with self.log.open("w") as log:
             self.api = sp.Popen(self.command, cwd=self.work, stdin=sp.PIPE, stdout=log, stderr=log,
-                                text=True, env={**ENV, "RESERVEX_DEMO_PASSWORD": secrets.token_hex(24)})
+                                text=True, env={**ENV, "RESERVEX_DEMO_PASSWORD": self.demo_password})
         self.reader = self.log.open()
         try:
             if self.message() != "READY 4":

@@ -2,11 +2,13 @@
 
 ReserveX is an event booking project about a race between two buyers. Both can select A6. When they ask to hold it, only one should get the seat. If the other buyer requested A6 and A7 together, that buyer should get neither seat and a clear way to try again.
 
-**Current stage · M7B complete** — Customers can [find a show](#find-an-event-without-signing-in), [watch seats change live](#try-the-two-browser-demo), [buy and print tickets](#buy-and-check-in) and [cancel a whole booking](#cancel-a-booking). Organizers can admit each seat once, [check sales](#read-a-show-report) and export attendees. Admins can [trace orders and recover failed jobs](#run-operations). Payments and refunds run in a local simulator.
+**Current stage · M7 complete** — Customers can [find a show](#find-an-event-without-signing-in), [watch seats change live](#try-the-two-browser-demo), [buy and print tickets](#buy-and-check-in) and [cancel a whole booking](#cancel-a-booking). Organizers can admit each seat once, [check sales](#read-a-show-report) and export attendees. Admins can [trace orders and recover failed jobs](#run-operations). Payments and refunds run in a local simulator.
 
 [Live seat map](docs/screenshots/live-seats-desktop.png) · [A5 held and A6 still selected on a phone](docs/screenshots/live-seats-phone.png) · [How recovery works](docs/verification/m7b.md)
 
-[Local performance results](docs/verification/m7a.md) · Three trials with 50 browsing users measured a listing p95 of 7.76–9.41 ms. A separate race for A5 produced one hold and 99 expected conflicts across 100 buyers. [Run it locally](tests/load/README.md).
+[Valkey comparison](docs/verification/m7c.md) · The normal app keeps PostgreSQL alone. With 50 local browsing users, median listing p95 was 9.57 ms on PostgreSQL and 13.61 ms with Valkey. All six trials passed the correctness checks. [Run the experiment](tests/load/README.md#compare-valkey-with-the-normal-catalog).
+
+[Earlier M7A baseline](docs/verification/m7a.md) · Three trials with 50 browsing users measured a listing p95 of 7.76–9.41 ms. A separate race for A5 produced one hold and 99 expected conflicts across 100 buyers. [Run it locally](tests/load/README.md).
 
 [Organizer report](docs/screenshots/analytics-desktop.png) · [Admin overview](docs/screenshots/admin-overview.png) · [Payments on phone](docs/screenshots/admin-payments-phone.png) · [M6 verification](docs/verification/m6.md)
 
@@ -324,7 +326,7 @@ If a later build cannot connect, repeat step 1. Keep applied migration files unc
 | [api/src/main/java/com/reservex/operations/](api/src/main/java/com/reservex/operations/) | Notice inbox, attendee lists and guarded account access. |
 | [web/src/status/](web/src/status/) | [Request and response checks](web/src/status/readiness.ts) and [React status page](web/src/status/StatusPage.tsx). |
 | [tests/e2e/](tests/e2e/) | Playwright checks for readiness, accounts, moderation, discovery, reservations, checkout, entry, cancellations, analytics and operations against the built frontend. |
-| [tests/load/](tests/load/README.md) | Local k6 browsing trials, a synchronized 100-buyer race and SQL checks for the resulting seat ownership. |
+| [tests/load/](tests/load/README.md) | Local k6 browsing trials, an optional Valkey experiment with a cache loss drill, a synchronized 100-buyer race and SQL checks for the resulting seat ownership. |
 | [docs/openapi.yaml](docs/openapi.yaml) | Current HTTP response contract for the local API. |
 | [docs/design/](docs/design/) | Follow the customer journey from [discovery](docs/design/01-discovery-desktop.png) to a [seat conflict](docs/design/05-conflict-phone.png) or [checkout](docs/design/06-checkout-desktop.png). |
 | [docs/architecture/](docs/architecture/README.md) | Trace the proposed system, reservation sequence and data model. |
@@ -376,4 +378,4 @@ Use [the recovery drill](docs/verification/m6.md) for local failure scenarios. S
 
 Follow the [M7A instructions](tests/load/README.md) to run a short smoke check, three k6 browsing trials and a separate race for A5. The driver uses the packaged API on port 8081 and creates an isolated PostgreSQL database per trial. The regular preview can stay open. See the [measurements and limits](docs/verification/m7a.md) and [JSON results](docs/verification/m7a.json).
 
-Next, M7C compares the public catalog with and without a local Valkey cache. Seat ownership stays in PostgreSQL.
+M7C compared the same workload with and without a short-lived cache for public event text. [See the measurements and M7 recheck](docs/verification/m7c.md) or [run both modes locally](tests/load/README.md#compare-valkey-with-the-normal-catalog). The normal application requires no Valkey server. M8 starts with delivery preparation.

@@ -27,9 +27,9 @@ class Session:
         self.client = build_opener(ProxyHandler({}), NoRedirect(), HTTPCookieProcessor())
         self.headers = {"Origin": ORIGIN, "Content-Type": "application/json"}
 
-    def request(self, path, data=None):
+    def request(self, path, data=None, method=None):
         payload = json.dumps(data).encode() if data is not None else None
-        request = Request(ORIGIN + "/api/v1" + path, payload, self.headers)
+        request = Request(ORIGIN + "/api/v1" + path, payload, self.headers, method=method)
         try:
             reply = self.client.open(request, timeout=10)
         except HTTPError as error:
@@ -41,8 +41,8 @@ class Session:
                 body = {}  # Registration returns 201 with an empty body.
             return reply.status, body if isinstance(body, dict) else {}
 
-    def setup(self, path, data=None, expected=200):
-        status, body = self.request(path, data)
+    def setup(self, path, data=None, expected=200, method=None):
+        status, body = self.request(path, data, method)
         if status != expected:
             raise ValueError(f"Setup returned HTTP {status}")
         return body
