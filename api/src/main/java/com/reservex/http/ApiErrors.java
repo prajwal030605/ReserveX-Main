@@ -21,7 +21,8 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import tools.jackson.databind.ObjectMapper;
 
-@RestControllerAdvice(basePackages = {"com.reservex.account", "com.reservex.catalog", "com.reservex.reservation"})
+@RestControllerAdvice(basePackages = {"com.reservex.account", "com.reservex.catalog",
+        "com.reservex.reservation", "com.reservex.payment"})
 public class ApiErrors {
     private static final Logger log = LoggerFactory.getLogger(ApiErrors.class);
     private final ObjectMapper json;
@@ -53,6 +54,7 @@ public class ApiErrors {
                 || request.getRequestURI().startsWith("/api/v1/shows/")
                 || request.getRequestURI().equals("/api/v1/me/holds");
         String code = catalog ? "CATALOG_UNAVAILABLE" : "ACCOUNT_SERVICE_UNAVAILABLE";
+        if (request.getRequestURI().startsWith("/api/v1/payments")) code = "PAYMENTS_UNAVAILABLE";
         send(response, HttpStatus.SERVICE_UNAVAILABLE, reservations ? "RESERVATIONS_UNAVAILABLE" : code,
                 "Service temporarily unavailable. Try again soon.");
     }

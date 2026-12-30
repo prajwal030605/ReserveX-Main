@@ -1,4 +1,4 @@
-package com.reservex.reservation;
+package com.reservex.db;
 
 import java.sql.SQLException;
 import java.util.concurrent.ThreadLocalRandom;
@@ -14,11 +14,11 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Component
-class HoldTransactions {
+public class ShortTransactions {
     private final TransactionTemplate transaction;
     private final JdbcTemplate db;
 
-    HoldTransactions(PlatformTransactionManager manager, JdbcTemplate db) {
+    ShortTransactions(PlatformTransactionManager manager, JdbcTemplate db) {
         this.db = db;
         transaction = new TransactionTemplate(manager);
         transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -26,7 +26,7 @@ class HoldTransactions {
         transaction.setTimeout(4);
     }
 
-    <T> T run(Supplier<T> command) {
+    public <T> T run(String busyCode, Supplier<T> command) {
         for (int attempt = 0; attempt < 3; attempt++) {
             try {
                 return transaction.execute(tx -> {
@@ -46,8 +46,8 @@ class HoldTransactions {
                 }
             }
         }
-        throw new ApiFailure(HttpStatus.SERVICE_UNAVAILABLE, "RESERVATION_BUSY",
-                "The seats are busy. Retry the same request shortly.");
+        throw new ApiFailure(HttpStatus.SERVICE_UNAVAILABLE, busyCode,
+                "The service is busy. Retry the same request shortly.");
     }
 
     private static boolean retryable(DataAccessException failure) {

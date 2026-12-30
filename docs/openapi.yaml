@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: ReserveX local API
-  version: 1.7.0
+  version: 1.8.0
 servers:
   - url: http://127.0.0.1:8080
 paths:
@@ -308,6 +308,70 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
         '410': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Retry' }
+  /api/v1/payments:
+    post:
+      operationId: startPayment
+      summary: Start a simulated payment for an active hold owned by this customer
+      description: |
+        Supply only orderId. The server checks the original price, seats and deadline.
+        The first accepted request and each identical retry return the original PENDING receipt.
+        Use Location for the current outcome. A timeout leaves the payment pending.
+        KEY_REUSED means the same key was recorded for another order.
+        PAYMENT_PENDING and PAYMENT_SUCCEEDED block a second attempt for the same order.
+        Only a definitive failure allows another attempt with a fresh key before expiry.
+        A changed hold, released order or unavailable show returns 409. Expiry returns 410.
+        After a retryable 503 wait for Retry-After and retry the same key.
+      security: [{ session: [], csrf: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, pattern: '^[A-Za-z0-9._:-]{1,128}$' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [orderId]
+              properties:
+                orderId: { type: string, format: uuid }
+      responses:
+        '202':
+          description: The attempt and dispatch request have been saved.
+          headers:
+            Location: { schema: { type: string }, description: Relative path to the payment. }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Payment' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '410': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Retry' }
+  /api/v1/payments/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ObjectId'
+    get:
+      operationId: readPayment
+      summary: Read the current simulated attempt, even after the hold expires
+      description: Only the owning customer can poll. SUCCEEDED records a simulated capture. Booking confirmation is separate.
+      security: [{ session: [] }]
+      responses:
+        '200':
+          description: Current payment status.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Payment' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
         '503': { $ref: '#/components/responses/Retry' }
   /api/v1/organizer/venues:
     get:
@@ -776,6 +840,16 @@ components:
         currency: { type: string, enum: [INR] }
         serverNow: { type: string, format: date-time }
         expiresAt: { type: string, format: date-time }
+    Payment:
+      type: object
+      additionalProperties: false
+      required: [paymentId, orderId, amountPaise, currency, status]
+      properties:
+        paymentId: { type: string, format: uuid }
+        orderId: { type: string, format: uuid }
+        amountPaise: { type: integer, format: int64, minimum: 1 }
+        currency: { type: string, enum: [INR] }
+        status: { type: string, enum: [PENDING, SUCCEEDED, FAILED] }
     Submission:
       type: object
       description: Only an owned draft with at least one fully priced show can enter review.

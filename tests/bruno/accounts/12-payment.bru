@@ -1,0 +1,42 @@
+meta {
+  name: Start the simulated payment
+  type: http
+  seq: 12
+}
+
+post {
+  url: {{baseUrl}}/api/v1/payments
+  body: json
+  auth: none
+}
+
+headers {
+  Origin: {{baseUrl}}
+  X-CSRF-TOKEN: {{csrf}}
+  Idempotency-Key: {{holdKey}}
+}
+
+body:json {
+  {
+    "orderId": "{{heldOrder}}"
+  }
+}
+
+script:pre-request {
+  if (!bru.getVar("heldOrder")) bru.runner.skipRequest();
+}
+
+script:post-response {
+  if (res.status === 202) bru.setVar("paymentId", res.body.paymentId);
+}
+
+tests {
+  test("The held seats set the payment amount", () => {
+    expect(res.status).to.equal(202);
+    expect(res.headers.location).to.equal("/api/v1/payments/" + res.body.paymentId);
+    expect(res.body.orderId).to.equal(bru.getVar("heldOrder"));
+    expect(res.body.amountPaise).to.equal(Number(bru.getVar("total")));
+    expect(res.body.currency).to.equal("INR");
+    expect(res.body.status).to.equal("PENDING");
+  });
+}

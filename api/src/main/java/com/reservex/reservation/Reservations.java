@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import com.reservex.db.ShortTransactions;
 import com.reservex.http.ApiFailure;
 import com.reservex.reservation.HoldRequests.Result;
 import org.springframework.dao.DuplicateKeyException;
@@ -31,10 +32,10 @@ class Reservations {
 
     private final JdbcTemplate db;
     private final NamedParameterJdbcTemplate named;
-    private final HoldTransactions transactions;
+    private final ShortTransactions transactions;
     private final HoldRequests requests;
 
-    Reservations(JdbcTemplate db, NamedParameterJdbcTemplate named, HoldTransactions transactions, HoldRequests requests) {
+    Reservations(JdbcTemplate db, NamedParameterJdbcTemplate named, ShortTransactions transactions, HoldRequests requests) {
         this.db = db;
         this.named = named;
         this.transactions = transactions;
@@ -45,7 +46,7 @@ class Reservations {
         // One pass can find the customer's old hold, the next all stale owners of the requested seats.
         for (int attempt = 0; attempt < 3; attempt++) {
             try {
-                var result = transactions.run(() -> requests.once(customer, key, show, ids,
+                var result = transactions.run("RESERVATION_BUSY", () -> requests.once(customer, key, show, ids,
                         () -> allocate(customer, show, ids)));
                 return result.requireHold();
             } catch (ElapsedHolds elapsed) {
@@ -144,7 +145,7 @@ class Reservations {
     }
 
     void release(UUID customer, UUID id) {
-        boolean expired = transactions.run(() -> {
+        boolean expired = transactions.run("RESERVATION_BUSY", () -> {
             var shows = db.queryForList("""
                     SELECT h.id FROM shows h JOIN orders o ON o.show_id = h.id
                     WHERE o.id = ? AND o.customer_id = ? FOR SHARE OF h
@@ -157,7 +158,7 @@ class Reservations {
     }
 
     boolean expire(UUID id) {
-        return transactions.run(() -> {
+        return transactions.run("RESERVATION_BUSY", () -> {
             var shows = db.queryForList("""
                     SELECT h.id FROM shows h JOIN orders o ON o.show_id = h.id
                     WHERE o.id = ? AND o.status = 'HELD' FOR SHARE OF h

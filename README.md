@@ -2,7 +2,7 @@
 
 ReserveX is an event booking project about a race between two buyers. Both can select A6. When they ask to hold it, only one should get the seat. If the other buyer requested A6 and A7 together, that buyer should get neither seat and a clear way to try again.
 
-**Current stage · M4 complete** — Organizers can publish reviewed events and guests can [find a performance](#find-an-event-without-signing-in). Two customers can [compete for the same seats](#try-the-two-browser-demo), resume a five-minute hold, release it or let it expire. This local demo ends before payment.
+**Current stage · M5A complete** — Customers can [find a performance](#find-an-event-without-signing-in), [compete for seats](#try-the-two-browser-demo) and resume a five-minute hold. The [payment API](#simulate-a-payment) can simulate success, failure, lost replies and duplicate notifications. The browser demo still ends at the hold. Booking confirmation and tickets come later.
 
 [Seat map](docs/screenshots/seats-desktop.png) · [Phone conflict](docs/screenshots/seat-conflict-phone.png) · [Active hold](docs/screenshots/hold-phone.png) · [Expired hold](docs/screenshots/hold-expired-phone.png) · [Verification through M4](docs/verification/m4.md)
 
@@ -39,9 +39,9 @@ JAVA_HOME="$(/usr/libexec/java_home -F -v 21)" ./mvnw clean verify
 
 If your terminal already uses JDK 21, the two commands inside `api/` are `./mvnw clean verify` and `java -jar target/reservex-api-0.0.1-SNAPSHOT.jar`.
 
-Check for 130 tests with zero failures, errors or skips and `BUILD SUCCESS`. These Java tests use `reservex_test`. Schema checks roll back. HTTP and concurrency tests remove their own committed fixtures. The JAR uses `reservex`. The [23 reservation integration tests](#run-the-reservation-integration-tests) run separately with Compose stopped.
+Check for 145 tests with zero failures, errors or skips and `BUILD SUCCESS`. These Java tests use `reservex_test`. Schema checks roll back. HTTP and concurrency tests remove their own committed fixtures. The JAR uses `reservex`. The [41 reservation and payment integration tests](#run-the-reservation-integration-tests) run separately with Compose stopped.
 
-Flyway runs [V1 · identity](api/src/main/resources/db/migration/V1__users_and_roles.sql), [V2 · venues and catalog](api/src/main/resources/db/migration/V2__venues_and_catalog.sql), [V3 · shows and inventory](api/src/main/resources/db/migration/V3__shows_and_inventory.sql), [V4 · orders and allocations](api/src/main/resources/db/migration/V4__orders_and_allocations.sql) and [V5 · retries, queued work, notices and audit](api/src/main/resources/db/migration/V5__idempotency_outbox_notifications_and_audit.sql) in order. It skips versions already installed.
+Flyway runs [V1 · identity](api/src/main/resources/db/migration/V1__users_and_roles.sql), [V2 · venues and catalog](api/src/main/resources/db/migration/V2__venues_and_catalog.sql), [V3 · shows and inventory](api/src/main/resources/db/migration/V3__shows_and_inventory.sql), [V4 · orders and allocations](api/src/main/resources/db/migration/V4__orders_and_allocations.sql), [V5 · retries, queued work, notices and audit](api/src/main/resources/db/migration/V5__idempotency_outbox_notifications_and_audit.sql) and [V6 · payments, simulator, refunds and tickets](api/src/main/resources/db/migration/V6__payments_simulator_refunds_and_tickets.sql) in order. It skips versions already installed.
 
 V3 uses the PostgreSQL [btree_gist extension](https://www.postgresql.org/docs/17/btree-gist.html) for the venue schedule constraint. The local PostgreSQL image includes it. The migration login installs it automatically. The runtime login stays restricted.
 
@@ -54,7 +54,7 @@ scripts/toolchain.sh db-history
 curl -i --max-time 10 http://127.0.0.1:8080/api/v1/health
 ```
 
-Expect five successful SQL migrations, versions 1 through 5. The [health endpoint](api/src/main/java/com/reservex/health/HealthController.java) runs `SELECT 1` through the application's connection pool. A successful query returns HTTP 200 with `{"status":"UP","database":"UP"}`. Both success and failure responses set `Cache-Control: no-store` so clients get a fresh result. The root path `/` still returns 404.
+Expect six successful SQL migrations, versions 1 through 6. The [health endpoint](api/src/main/java/com/reservex/health/HealthController.java) runs `SELECT 1` through the application's connection pool. A successful query returns HTTP 200 with `{"status":"UP","database":"UP"}`. Both success and failure responses set `Cache-Control: no-store` so clients get a fresh result. The root path `/` still returns 404.
 
 You can also open [tests/bruno](tests/bruno/) as a collection in Bruno and send **Check database readiness**. It checks the healthy response and the cache policy on port 8080.
 
@@ -168,7 +168,7 @@ The initial list uses the same seat records as the map. Switching views or rows 
 
 ## Hold and release seats
 
-Use the [local demo](#optional-staff-demo) with a disposable catalog. Run [Bruno](tests/bruno/) in order with cookies enabled. The account requests register a synthetic customer. [Find the demo](tests/bruno/accounts/07-find-demo.bru) starts the reservation example. It finds Riverlight Hall, reads the public seating plan, holds A5 and A6 for ₹9,998, retries them in reverse order, checks a key conflict and releases both seats. Running the full sequence leaves the seat history in that local database.
+Use the [local demo](#optional-staff-demo) with a disposable catalog. Run [Bruno](tests/bruno/) in order with cookies enabled. The account requests register a synthetic customer. [Find the demo](tests/bruno/accounts/07-find-demo.bru) starts the reservation example. It finds Riverlight Hall, reads the public seating plan, holds A5 and A6 for ₹9,998, retries them in reverse order, checks a key conflict, simulates a payment and releases both seats. The local database keeps the seat and payment history.
 
 | Request under `/api/v1` | What to look for |
 | --- | --- |
@@ -187,6 +187,16 @@ A new hold request can reclaim the customer's elapsed hold for that show and any
 
 The [scheduled worker](api/src/main/java/com/reservex/reservation/HoldExpiryWorker.java) checks up to 25 candidates at a time, waiting five seconds between batches by default. Set `--reservex.expiry.enabled=false` on the JAR to test recovery without it. Omit that flag when restarting normally. The worker interval is independent of the five-minute customer deadline.
 
+## Simulate a payment
+
+With the local demo running in its default success mode, run the [Bruno collection](tests/bruno/). Requests 12–15 demonstrate the payment flow. No funds move. Never supply payment details.
+
+1. [Start](tests/bruno/accounts/12-payment.bru) with `POST /api/v1/payments`, the customer session, Origin, CSRF token and an `Idempotency-Key`. Send only `orderId` from the hold. The server checks ownership, the group price and the remaining time. A5 and A6 cost 999800 paise together.
+2. The 202 receipt says `PENDING`. [Repeat the same command](tests/bruno/accounts/13-retry-payment.bru) to get the same ID and receipt. Changing the order under that key returns 409 `KEY_REUSED`.
+3. Follow the response’s Location with [GET](tests/bruno/accounts/15-payment-status.bru). `SUCCEEDED` means the simulator recorded a capture. Only a definitive `FAILED` permits a new attempt with a fresh key before the deadline. A lost reply leaves the original attempt pending. No retry extends the hold.
+
+To try duplicate notifications, append `--reservex.simulator.scenario=DUPLICATE_SUCCESS` to the JAR command in the [local demo](#optional-staff-demo). See [M5A verification](docs/verification/m5a.md) for the other modes and the database checks. The simulator stores outcomes separately from notification delivery. This stage leaves the order available for release or expiry and issues no tickets.
+
 ## Run the reservation integration tests
 
 After the first local setup, leave the ReserveX VM running, stop the JAR and finish other database work. The dedicated VM forwards only one loopback port. The test command refuses to start while that port is occupied.
@@ -197,7 +207,7 @@ scripts/toolchain.sh test-holds
 scripts/toolchain.sh db-up
 ```
 
-Testcontainers starts isolated PostgreSQL 17.12 databases, applies V1–V5 and removes the containers on normal completion. The saved Compose volume is separate. Run `scripts/toolchain.sh db-up` to restore the development service even if a test fails. See [M4B](docs/verification/m4b.md) for T01–T03 and the duplicate-owner query, and [M4C](docs/verification/m4c.md) for T04, a real five-minute run and scheduled cleanup.
+Testcontainers starts isolated PostgreSQL 17.12 databases, applies V1–V6 and removes the containers on normal completion. The suite runs 24 reservation and [17 payment checks](api/src/test/java/com/reservex/payment/PaymentIT.java). The saved Compose volume is separate. Run `scripts/toolchain.sh db-up` to restore the development service even if a test fails. See [M4B](docs/verification/m4b.md) for T01–T03 and the duplicate-owner query, and [M4C](docs/verification/m4c.md) for T04, a real five-minute run and scheduled cleanup.
 
 ## Run the browser and API tests
 
@@ -220,7 +230,7 @@ unset demo_password
 
 The [staff tests](tests/e2e/moderation.spec.ts) exercise submission, revision, approval and guest discovery in separate sessions. The [discovery tests](tests/e2e/discovery.spec.ts) include keyboard navigation, date and price matching, slow and failed reads, stale links and sales deadline refresh. The interruption, sold-out and deadline scenarios use controlled browser responses.
 
-Run [the Bruno collection](tests/bruno/) in order with cookies enabled. With the demo pair available it runs 19 checks across 17 requests. An empty catalog runs 14 checks and skips five demo requests. The [accounts folder](tests/bruno/accounts/) uses a random fictional customer with a temporary password in memory. Browser and Bruno tests create data in the database used by the running API. They never delete existing accounts. See the [M3 verification record](docs/verification/m3.md) for earlier local checks.
+Run [the Bruno collection](tests/bruno/) in order with cookies enabled. With the demo pair available it runs 23 checks across 21 requests. An empty catalog runs 14 checks and skips nine demo requests. The [accounts folder](tests/bruno/accounts/) uses a random fictional customer with a temporary password in memory. Browser and Bruno tests create data in the database used by the running API. They never delete existing accounts. See the [M3 verification record](docs/verification/m3.md) for earlier local checks.
 
 ## Verify recovery
 
@@ -260,7 +270,9 @@ If a later build cannot connect, repeat step 1. Keep applied migration files unc
 | [api/src/test/java/com/reservex/reservation/](api/src/test/java/com/reservex/reservation/) | Database rules and [authenticated reservation races](api/src/test/java/com/reservex/reservation/ReservationIT.java). |
 | [api/src/main/java/com/reservex/account/](api/src/main/java/com/reservex/account/) | Session security, registration, profile permissions and [account tests](api/src/test/java/com/reservex/account/AccountHttpTests.java). |
 | [api/src/main/java/com/reservex/catalog/](api/src/main/java/com/reservex/catalog/) | Venues, performances, inventory, moderation, [public search](api/src/main/java/com/reservex/catalog/Discovery.java) and [tests](api/src/test/java/com/reservex/catalog/). |
-| [api/src/main/java/com/reservex/http/](api/src/main/java/com/reservex/http/) | Shared error responses for accounts and organizer requests. |
+| [api/src/main/java/com/reservex/payment/](api/src/main/java/com/reservex/payment/) | Payment requests, polling, independent simulator ledger and internal notifications. |
+| [api/src/main/java/com/reservex/db/](api/src/main/java/com/reservex/db/) | Short transactions with bounded retries for holds, payments and simulator operations. |
+| [api/src/main/java/com/reservex/http/](api/src/main/java/com/reservex/http/) | Shared API error responses. |
 | [web/src/account/](web/src/account/) | Sign-in, registration, workspace selection, API requests and return links. |
 | [web/src/discovery/](web/src/discovery/) | Guest search, filtering, show selection, data validation and responsive layout. |
 | [web/src/reservation/](web/src/reservation/) | Map and list, local selection, hold recovery, timer, receipt and release. |
@@ -276,7 +288,7 @@ If a later build cannot connect, repeat step 1. Keep applied migration files unc
 
 The local project notes include `STATUS.md` for progress, `LEARNING.md` for walkthroughs and `INTERVIEW.md` for practice. The original Stitch prototypes live separately under `.stitch/`.
 
-Next, M5A introduces the local payment simulator and the records needed to handle uncertain outcomes.
+Next, M5B will confirm eligible bookings, recover missed outcomes after restart and queue a refund when a capture arrives too late.
 
 ## Check the local setup on macOS
 

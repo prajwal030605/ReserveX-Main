@@ -1,0 +1,36 @@
+meta {
+  name: Retry the same payment
+  type: http
+  seq: 13
+}
+
+post {
+  url: {{baseUrl}}/api/v1/payments
+  body: json
+  auth: none
+}
+
+headers {
+  Origin: {{baseUrl}}
+  X-CSRF-TOKEN: {{csrf}}
+  Idempotency-Key: {{holdKey}}
+}
+
+body:json {
+  {
+    "orderId": "{{heldOrder}}"
+  }
+}
+
+script:pre-request {
+  if (!bru.getVar("paymentId")) bru.runner.skipRequest();
+}
+
+tests {
+  test("Replay returns the original pending receipt", () => {
+    expect(res.status).to.equal(202);
+    expect(res.body.paymentId).to.equal(bru.getVar("paymentId"));
+    expect(res.body.status).to.equal("PENDING");
+    expect(res.body.orderId).to.equal(bru.getVar("heldOrder"));
+  });
+}

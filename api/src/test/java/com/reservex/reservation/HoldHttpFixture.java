@@ -43,13 +43,13 @@ import static org.junit.jupiter.api.Assertions.*;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = "reservex.login.ip-limit=2000")
 @ActiveProfiles("local")
-abstract class HoldHttpFixture {
+public abstract class HoldHttpFixture {
     private static final String PASSWORD = UUID.randomUUID().toString();
     private static final AtomicInteger DAYS = new AtomicInteger(30);
     private static final HttpClient CLIENT = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
 
     @Container
-    static final PostgreSQLContainer POSTGRES = postgres();
+    protected static final PostgreSQLContainer POSTGRES = postgres();
 
     private static PostgreSQLContainer postgres() {
         var container = new PostgreSQLContainer("postgres:17.12-alpine")
@@ -80,13 +80,13 @@ abstract class HoldHttpFixture {
         registry.add("reservex.demo.password", () -> PASSWORD);
     }
 
-    @Autowired JdbcTemplate db;
+    @Autowired protected JdbcTemplate db;
     @Autowired ObjectMapper json;
     @Autowired PasswordEncoder encoder;
     @Autowired TransactionTemplate transaction;
     @LocalServerPort int port;
 
-    final UUID show = UUID.randomUUID();
+    protected final UUID show = UUID.randomUUID();
     UUID otherShow;
     String hash;
 
@@ -117,12 +117,12 @@ abstract class HoldHttpFixture {
                 """, UUID.class, performance, label);
     }
 
-    UUID seat(String label) {
+    protected UUID seat(String label) {
         return offer(show, label);
     }
 
     // Backdate the start, keeping the real five-minute database constraint intact.
-    UUID timedHold(Session user, int remainingMillis, UUID... offers) {
+    protected UUID timedHold(Session user, int remainingMillis, UUID... offers) {
         return transaction.execute(tx -> {
             long total = 0;
             for (var offer : offers) {
@@ -146,11 +146,11 @@ abstract class HoldHttpFixture {
         });
     }
 
-    String status(UUID id) {
+    protected String status(UUID id) {
         return db.queryForObject("SELECT status FROM orders WHERE id = ?", String.class, id);
     }
 
-    int live(UUID offer) {
+    protected int live(UUID offer) {
         return db.queryForObject("SELECT count(*) FROM order_seats WHERE show_seat_id = ? AND released_at IS NULL",
                 Integer.class, offer);
     }
@@ -161,7 +161,7 @@ abstract class HoldHttpFixture {
                 """, Integer.class, id);
     }
 
-    static List<Reply> race(List<Callable<Reply>> actions, Runnable afterStart) throws Exception {
+    protected static List<Reply> race(List<Callable<Reply>> actions, Runnable afterStart) throws Exception {
         var start = new CyclicBarrier(actions.size() + 1);
         try (var clients = Executors.newVirtualThreadPerTaskExecutor()) {
             var responses = new ArrayList<Future<Reply>>();
@@ -179,7 +179,7 @@ abstract class HoldHttpFixture {
         }
     }
 
-    Connection block(UUID offer) throws Exception {
+    protected Connection block(UUID offer) throws Exception {
         var gate = DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
         gate.setAutoCommit(false);
         try (var lock = gate.prepareStatement("SELECT id FROM reservex.show_seats WHERE id = ? FOR UPDATE")) {
@@ -189,7 +189,7 @@ abstract class HoldHttpFixture {
         return gate;
     }
 
-    void unlock(Connection gate) {
+    protected void unlock(Connection gate) {
         try {
             gate.commit();
         } catch (SQLException ex) {
@@ -197,7 +197,7 @@ abstract class HoldHttpFixture {
         }
     }
 
-    void waitForLocks(Connection gate, int expected) {
+    protected void waitForLocks(Connection gate, int expected) {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
         try (var query = gate.createStatement()) {
             do {
@@ -214,15 +214,15 @@ abstract class HoldHttpFixture {
         }
     }
 
-    record Session(UUID user, String cookie, String token) {}
-    record Reply(int status, JsonNode body, String cookie) {
-        JsonNode expect(int expected) {
+    public record Session(UUID user, String cookie, String token) {}
+    public record Reply(int status, JsonNode body, String cookie) {
+        public JsonNode expect(int expected) {
             assertEquals(expected, status, () -> "Response code " + body.path("code").asString(""));
             return body;
         }
     }
 
-    Session buyer() throws Exception {
+    protected Session buyer() throws Exception {
         UUID id = UUID.randomUUID();
         String email = id + "@example.test";
         db.update("INSERT INTO users (id, email, display_name, password_hash) VALUES (?, ?, 'Buyer', ?)", id, email, hash);
@@ -240,11 +240,11 @@ abstract class HoldHttpFixture {
         return new Session(user, signedIn.cookie(), token);
     }
 
-    Reply hold(Session session, String key, UUID... seats) throws Exception {
+    protected Reply hold(Session session, String key, UUID... seats) throws Exception {
         return send(session, "POST", "/reservations", Map.of("showId", show, "showSeatIds", seats), key);
     }
 
-    Reply send(Session session, String method, String path, Object body, String key) throws Exception {
+    protected Reply send(Session session, String method, String path, Object body, String key) throws Exception {
         var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/v1" + path))
                 .timeout(Duration.ofSeconds(15)).header("Origin", "http://127.0.0.1:5173");
         if (session != null) {
@@ -262,6 +262,11 @@ abstract class HoldHttpFixture {
             assertTrue(result.headers().firstValueAsLong("Retry-After").orElse(0) > 0);
         }
         var cookie = result.headers().firstValue("Set-Cookie").orElse("").split(";")[0];
-        return new Reply(result.statusCode(), json.readTree(result.body().isEmpty() ? "{}" : result.body()), cookie);
+        var response = json.readTree(result.body().isEmpty() ? "{}" : result.body());
+        if (result.statusCode() == 202) {
+            assertEquals("/api/v1/payments/" + response.get("paymentId").asString(),
+                    result.headers().firstValue("Location").orElseThrow());
+        }
+        return new Reply(result.statusCode(), response, cookie);
     }
 }
