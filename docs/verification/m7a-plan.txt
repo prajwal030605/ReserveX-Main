@@ -1,0 +1,71 @@
+Limit  (cost=78.06..78.07 rows=1 width=368) (actual time=0.277..0.279 rows=5 loops=1)
+  Buffers: shared hit=447
+  ->  Sort  (cost=78.06..78.07 rows=1 width=368) (actual time=0.276..0.278 rows=5 loops=1)
+        Sort Key: h.starts_at, e.id
+        Sort Method: quicksort  Memory: 27kB
+        Buffers: shared hit=447
+        ->  Unique  (cost=78.05..78.05 rows=1 width=368) (actual time=0.256..0.259 rows=5 loops=1)
+              Buffers: shared hit=441
+              ->  Sort  (cost=78.05..78.05 rows=1 width=368) (actual time=0.256..0.258 rows=6 loops=1)
+                    Sort Key: e.id, h.starts_at, h.id
+                    Sort Method: quicksort  Memory: 26kB
+                    Buffers: shared hit=441
+                    ->  Nested Loop  (cost=48.93..78.04 rows=1 width=368) (actual time=0.097..0.248 rows=6 loops=1)
+                          Buffers: shared hit=441
+                          ->  Nested Loop  (cost=0.30..29.38 rows=1 width=320) (actual time=0.028..0.043 rows=6 loops=1)
+                                Join Filter: ((strpos(lower(e.title), ''::text) > 0) OR (strpos(lower(v.name), ''::text) > 0))
+                                Buffers: shared hit=23
+                                ->  Nested Loop  (cost=0.15..21.19 rows=1 width=208) (actual time=0.018..0.028 rows=6 loops=1)
+                                      Join Filter: (e.id = h.event_id)
+                                      Rows Removed by Join Filter: 24
+                                      Buffers: shared hit=11
+                                      ->  Seq Scan on events e  (cost=0.00..13.00 rows=1 width=144) (actual time=0.007..0.008 rows=5 loops=1)
+                                            Filter: (status = 'APPROVED'::text)
+                                            Rows Removed by Filter: 1
+                                            Buffers: shared hit=1
+                                      ->  Index Scan using ix_public_shows on shows h  (cost=0.15..8.18 rows=1 width=80) (actual time=0.002..0.003 rows=6 loops=5)
+                                            Index Cond: ((status = 'PUBLISHED'::text) AND (starts_at > statement_timestamp()))
+                                            Filter: (sales_close_at > statement_timestamp())
+                                            Buffers: shared hit=10
+                                ->  Index Scan using venues_pkey on venues v  (cost=0.15..8.17 rows=1 width=144) (actual time=0.002..0.002 rows=1 loops=6)
+                                      Index Cond: (id = h.venue_id)
+                                      Filter: ((archived_at IS NULL) AND (lower(city) = 'delhi'::text))
+                                      Buffers: shared hit=12
+                          ->  Aggregate  (cost=48.63..48.64 rows=1 width=40) (actual time=0.034..0.034 rows=1 loops=6)
+                                Buffers: shared hit=418
+                                ->  Nested Loop  (cost=12.71..48.60 rows=2 width=9) (actual time=0.009..0.031 rows=33 loops=6)
+                                      Buffers: shared hit=418
+                                      ->  Nested Loop Anti Join  (cost=12.56..32.23 rows=2 width=24) (actual time=0.007..0.014 rows=33 loops=6)
+                                            Join Filter: (a.show_seat_id = ss.id)
+                                            Buffers: shared hit=22
+                                            ->  Bitmap Heap Scan on show_seats ss  (cost=4.30..11.41 rows=2 width=40) (actual time=0.005..0.008 rows=33 loops=6)
+                                                  Recheck Cond: (show_id = h.id)
+                                                  Filter: (NOT blocked)
+                                                  Rows Removed by Filter: 0
+                                                  Heap Blocks: exact=9
+                                                  Buffers: shared hit=21
+                                                  ->  Bitmap Index Scan on show_seats_show_id_seat_id_key  (cost=0.00..4.30 rows=3 width=0) (actual time=0.004..0.004 rows=33 loops=6)
+                                                        Index Cond: (show_id = h.id)
+                                                        Buffers: shared hit=12
+                                            ->  Materialize  (cost=8.26..20.80 rows=1 width=16) (actual time=0.000..0.000 rows=0 loops=198)
+                                                  Buffers: shared hit=1
+                                                  ->  Nested Loop  (cost=8.26..20.79 rows=1 width=16) (actual time=0.001..0.001 rows=0 loops=1)
+                                                        Join Filter: (o.id = a.order_id)
+                                                        Buffers: shared hit=1
+                                                        ->  Bitmap Heap Scan on order_seats a  (cost=4.13..9.47 rows=2 width=32) (actual time=0.001..0.001 rows=0 loops=1)
+                                                              Recheck Cond: (released_at IS NULL)
+                                                              Buffers: shared hit=1
+                                                              ->  Bitmap Index Scan on uq_live_allocation  (cost=0.00..4.13 rows=2 width=0) (actual time=0.001..0.001 rows=0 loops=1)
+                                                                    Buffers: shared hit=1
+                                                        ->  Materialize  (cost=4.13..11.27 rows=2 width=16) (never executed)
+                                                              ->  Bitmap Heap Scan on orders o  (cost=4.13..11.26 rows=2 width=16) (never executed)
+                                                                    Recheck Cond: (status = ANY ('{HELD,CONFIRMED}'::text[]))
+                                                                    Filter: ((status = 'CONFIRMED'::text) OR ((status = 'HELD'::text) AND (expires_at > statement_timestamp())))
+                                                                    ->  Bitmap Index Scan on ix_active_show_orders  (cost=0.00..4.13 rows=3 width=0) (never executed)
+                                      ->  Index Scan using seats_id_venue_id_key on seats s  (cost=0.15..8.17 rows=1 width=17) (actual time=0.000..0.000 rows=1 loops=198)
+                                            Index Cond: (id = ss.seat_id)
+                                            Buffers: shared hit=396
+Planning:
+  Buffers: shared hit=876
+Planning Time: 2.286 ms
+Execution Time: 0.381 ms
