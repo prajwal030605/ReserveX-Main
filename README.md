@@ -2,7 +2,7 @@
 
 ReserveX is an event booking project about a race between two buyers. Both can select A6. When they ask to hold it, only one should get the seat. If the other buyer requested A6 and A7 together, that buyer should get neither seat and a clear way to try again.
 
-**Current stage · M3 complete** — Organizers can set up venues, seats and priced performances. Admins can request changes or approve all shows together. Guests can [find an event](#find-an-event-without-signing-in), compare dates and share their choice. Seat selection and reservations start in M4.
+**Current stage · M4A complete** — Organizers can set up venues, seats and priced performances. Admins can request changes or approve all shows together. Guests can [find an event](#find-an-event-without-signing-in), compare dates and share their choice. PostgreSQL now enforces [one owner per show seat](#test-the-seat-ownership-rule). Customers will be able to request holds in a later step.
 
 [Discovery on desktop](docs/screenshots/discovery-desktop.png) · [Discovery on phone](docs/screenshots/discovery-phone.png) · [Filters](docs/screenshots/filters-phone.png) · [Show picker](docs/screenshots/event-detail-desktop.png) · [Phone details](docs/screenshots/event-detail-phone.png)
 
@@ -37,7 +37,9 @@ JAVA_HOME="$(/usr/libexec/java_home -F -v 21)" ./mvnw clean verify
 
 If your terminal already uses JDK 21, the two commands inside `api/` are `./mvnw clean verify` and `java -jar target/reservex-api-0.0.1-SNAPSHOT.jar`.
 
-Check for 68 tests with zero failures, errors or skips and `BUILD SUCCESS`. The Java tests use `reservex_test`. Schema checks roll back and HTTP tests remove their own unique fixtures. The JAR uses `reservex`. Flyway applies [V1 · identity](api/src/main/resources/db/migration/V1__users_and_roles.sql), [V2 · venues and catalog](api/src/main/resources/db/migration/V2__venues_and_catalog.sql) and [V3 · shows and inventory](api/src/main/resources/db/migration/V3__shows_and_inventory.sql) in order, skipping versions already installed.
+Check for 130 tests with zero failures, errors or skips and `BUILD SUCCESS`. The Java tests use `reservex_test`. Schema checks roll back. HTTP and concurrency tests remove their own committed fixtures. The JAR uses `reservex`.
+
+Flyway runs [V1 · identity](api/src/main/resources/db/migration/V1__users_and_roles.sql), [V2 · venues and catalog](api/src/main/resources/db/migration/V2__venues_and_catalog.sql), [V3 · shows and inventory](api/src/main/resources/db/migration/V3__shows_and_inventory.sql), [V4 · orders and allocations](api/src/main/resources/db/migration/V4__orders_and_allocations.sql) and [V5 · retries, queued work, notices and audit](api/src/main/resources/db/migration/V5__idempotency_outbox_notifications_and_audit.sql) in order. It skips versions already installed.
 
 V3 uses the PostgreSQL [btree_gist extension](https://www.postgresql.org/docs/17/btree-gist.html) for the venue schedule constraint. The local PostgreSQL image includes it. The migration login installs it automatically. The runtime login stays restricted.
 
@@ -50,7 +52,7 @@ scripts/toolchain.sh db-history
 curl -i --max-time 10 http://127.0.0.1:8080/api/v1/health
 ```
 
-Expect three successful SQL migrations, versions 1 through 3. The [health endpoint](api/src/main/java/com/reservex/health/HealthController.java) runs `SELECT 1` through the application's connection pool. A successful query returns HTTP 200 with `{"status":"UP","database":"UP"}`. Both success and failure responses set `Cache-Control: no-store` so clients get a fresh result. The root path `/` still returns 404.
+Expect five successful SQL migrations, versions 1 through 5. The [health endpoint](api/src/main/java/com/reservex/health/HealthController.java) runs `SELECT 1` through the application's connection pool. A successful query returns HTTP 200 with `{"status":"UP","database":"UP"}`. Both success and failure responses set `Cache-Control: no-store` so clients get a fresh result. The root path `/` still returns 404.
 
 You can also open [tests/bruno](tests/bruno/) as a collection in Bruno and send **Check database readiness**. It checks the healthy response and the cache policy on port 8080.
 
@@ -139,6 +141,18 @@ To keep seat references stable, replace a layout only before configuring shows. 
 ./mvnw -o -B -ntp -Dtest=CatalogSchemaTests,CatalogHttpTests,DemoCatalogTests,ModerationHttpTests,DiscoveryHttpTests test
 ```
 
+## Test the seat ownership rule
+
+Two customers request A5 for the same performance. The [race test](api/src/test/java/com/reservex/reservation/AllocationRaceTests.java) waits until PostgreSQL reports that the second insert is blocked by the first. If the first buyer commits, the second transaction rolls back. If the first buyer rolls back, the waiting buyer can commit. An explicit release frees A5 and keeps the first buyer's original price and seat label.
+
+With PostgreSQL running and Java 21 selected, run the 62 reservation checks from `api/` after the initial build.
+
+```sh
+./mvnw -o -B -ntp -Dtest=OrderSchemaTests,AllocationRaceTests,OperationsSchemaTests test
+```
+
+[See the M4A verification record](docs/verification/m4a.md) for the two migration paths, recovery check and SQL query for duplicate owners. These tests exercise the database directly. Discovery still counts unblocked seats. Selecting a performance does not create a hold.
+
 ## Run the browser and API tests
 
 Keep the backend and database running. From the repository root with the same Node version, install Playwright's Chromium headless shell once, then run the tests.
@@ -196,6 +210,7 @@ If a later build cannot connect, repeat step 1. Keep applied migration files unc
 | --- | --- |
 | [api/src/main/](api/src/main/) | [Spring Boot entry point](api/src/main/java/com/reservex/ReserveXApplication.java) and [local settings](api/src/main/resources/application.properties). |
 | [api/src/test/](api/src/test/) | [PostgreSQL constraints and privileges](api/src/test/java/com/reservex/IdentitySchemaTests.java) and [HTTP tests](api/src/test/java/com/reservex/ReserveXApplicationTests.java). |
+| [api/src/test/java/com/reservex/reservation/](api/src/test/java/com/reservex/reservation/) | Order transitions, two buyers competing for a seat, replay records and durable work. |
 | [api/src/main/java/com/reservex/account/](api/src/main/java/com/reservex/account/) | Session security, registration, profile permissions and [account tests](api/src/test/java/com/reservex/account/AccountHttpTests.java). |
 | [api/src/main/java/com/reservex/catalog/](api/src/main/java/com/reservex/catalog/) | Venues, performances, inventory, moderation, [public search](api/src/main/java/com/reservex/catalog/Discovery.java) and [tests](api/src/test/java/com/reservex/catalog/). |
 | [api/src/main/java/com/reservex/http/](api/src/main/java/com/reservex/http/) | Shared error responses for accounts and organizer requests. |
@@ -213,7 +228,7 @@ If a later build cannot connect, repeat step 1. Keep applied migration files unc
 
 The local project notes include `STATUS.md` for progress, `LEARNING.md` for walkthroughs and `INTERVIEW.md` for practice. The original Stitch prototypes live separately under `.stitch/`.
 
-Next, M4 starts the reservation engine with order and seat allocation constraints.
+Next, M4B adds hold and release transactions. A request for one to six seats must succeed or fail as a group.
 
 ## Check the local setup on macOS
 
