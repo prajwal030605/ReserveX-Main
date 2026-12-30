@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: ReserveX local API
-  version: 1.11.0
+  version: 1.13.0
 servers:
   - url: http://127.0.0.1:8080
 paths:
@@ -514,6 +514,42 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
         '503': { $ref: '#/components/responses/Retry' }
+  /api/v1/organizer/shows/{id}/analytics:
+    parameters:
+      - $ref: '#/components/parameters/ObjectId'
+    get:
+      operationId: getShowAnalytics
+      summary: Read sales, refunds and current attendance for an owned show
+      security: [{ session: [] }]
+      description: |
+        Omit both dates for all activity or supply both as YYYY-MM-DD in the venue time zone.
+        The window begins at local midnight on from and ends just before local midnight
+        following to. It applies to payment settlement and refund completion independently.
+        Seat counts, booked value and outstanding refunds are current as of asOf.
+        Missing one date, malformed dates and reversed ranges return 400 INVALID_RANGE.
+        A missing show or a show belonging to another organizer returns 404 SHOW_NOT_FOUND.
+      parameters:
+        - name: from
+          in: query
+          description: First local day to include.
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          description: Last local day to include.
+          schema: { type: string, format: date }
+      responses:
+        '200':
+          description: Current seat counts and payment totals in integer paise.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ShowAnalytics' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Retry' }
   /api/v1/organizer/shows/{id}/entry:
     parameters:
       - $ref: '#/components/parameters/ObjectId'
@@ -885,6 +921,377 @@ paths:
         '409': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
         '503': { $ref: '#/components/responses/Retry' }
+  /api/v1/notifications:
+    get:
+      operationId: listNotifications
+      summary: Read private notices in newest-first order
+      security: [{ session: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: One private page of results.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NoticePage' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Retry' }
+  /api/v1/notifications/{id}:
+    patch:
+      operationId: readNotification
+      summary: Mark an owned notice as read
+      security: [{ session: [], csrf: [] }]
+      description: Send an empty object. Replaying preserves the first read time. Other users’ notices return 404.
+      parameters:
+        - $ref: '#/components/parameters/ObjectId'
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false }
+      responses:
+        '204': { description: Notice read. }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Retry' }
+  /api/v1/organizer/shows/{id}/attendees:
+    get:
+      operationId: listAttendees
+      summary: List active tickets for an owned show
+      security: [{ session: [] }]
+      description: Confirmed seats only. Void tickets and cancelled shows are excluded. CSV includes all matching ticket references, seats and entry states. It excludes credentials and personal data.
+      parameters:
+        - $ref: '#/components/parameters/ObjectId'
+        - name: reference
+          in: query
+          description: Case-insensitive part of a ticket reference.
+          schema: { type: string }
+        - name: status
+          in: query
+          description: Filter by entry state.
+          schema: { type: string, enum: [VALID, USED] }
+        - name: format
+          in: query
+          description: Omit for JSON. A CSV export ignores the page cursor and size.
+          schema: { type: string, enum: [csv] }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Matching tickets as JSON or a CSV attachment.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+            Content-Disposition:
+              description: Attachment filename for CSV only.
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AttendeePage' }
+            text/csv:
+              schema: { type: string }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Retry' }
+  /api/v1/admin/users:
+    get:
+      operationId: listManagedUsers
+      summary: Find accounts and their roles
+      security: [{ session: [] }]
+      parameters:
+        - name: q
+          in: query
+          description: Part of a display name or an exact user UUID.
+          schema: { type: string }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: One private page of results.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ManagedUserPage' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Retry' }
+  /api/v1/admin/users/{id}/status:
+    patch:
+      operationId: changeUserStatus
+      summary: Change access with an audited reason
+      security: [{ session: [], csrf: [] }]
+      description: Only another active administrator can change access. Self changes return 409. The user’s next private request checks the new status.
+      parameters:
+        - $ref: '#/components/parameters/ObjectId'
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AccountChange' }
+      responses:
+        '204': { description: Access updated. }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Retry' }
+  /api/v1/admin/dashboard:
+    get:
+      operationId: adminDashboard
+      summary: Read moderation and recovery counts
+      security: [{ session: [] }]
+      responses:
+        '200':
+          description: Private operational snapshot.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminDashboard' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Retry' }
+  /api/v1/admin/health:
+    get:
+      operationId: adminHealth
+      summary: Check private database and worker status
+      security: [{ session: [] }]
+      responses:
+        '200':
+          description: Private operational snapshot.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminHealth' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Retry' }
+  /api/v1/admin/audit:
+    get:
+      operationId: listAuditEntries
+      summary: Read redacted activity
+      security: [{ session: [] }]
+      parameters:
+        - name: actor
+          in: query
+          description: Filter by displayed actor.
+          schema: { type: string }
+        - name: action
+          in: query
+          description: Filter by action name.
+          schema: { type: string }
+        - name: date
+          in: query
+          description: Activity date in Asia/Kolkata.
+          schema: { type: string, format: date }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: One private page of results.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditEntryPage' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Retry' }
+  /api/v1/admin/bookings:
+    get:
+      operationId: listAdminBookings
+      summary: Find orders including temporary holds
+      security: [{ session: [] }]
+      parameters:
+        - name: reference
+          in: query
+          description: Booking reference or exact order or payment UUID.
+          schema: { type: string }
+        - name: status
+          in: query
+          description: Order status.
+          schema: { type: string, enum: [HELD, CONFIRMED, EXPIRED, RELEASED, CANCELLED] }
+        - name: date
+          in: query
+          description: Creation date in Asia/Kolkata.
+          schema: { type: string, format: date }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: One private page of results.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminBookingPage' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Retry' }
+  /api/v1/admin/bookings/{id}:
+    get:
+      operationId: getBookingTrace
+      summary: Trace one order and its payment, refund, entry and audit activity
+      security: [{ session: [] }]
+      parameters:
+        - $ref: '#/components/parameters/ObjectId'
+      responses:
+        '200':
+          description: Private operational snapshot.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BookingTrace' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Retry' }
+  /api/v1/admin/payments:
+    get:
+      operationId: listAdminPayments
+      summary: Find charge attempts and associated refunds
+      security: [{ session: [] }]
+      parameters:
+        - name: reference
+          in: query
+          description: Booking reference or exact order or payment UUID.
+          schema: { type: string }
+        - name: status
+          in: query
+          description: REVIEW selects attempts eligible for reconciliation or refund retry.
+          schema: { type: string, enum: [PENDING, SUCCEEDED, FAILED, REVIEW] }
+        - name: date
+          in: query
+          description: Creation date in Asia/Kolkata.
+          schema: { type: string, format: date }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: One private page of results.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminPaymentPage' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Retry' }
+  /api/v1/admin/shows:
+    get:
+      operationId: listAdminShows
+      summary: Track published shows and cancellation progress
+      security: [{ session: [] }]
+      parameters:
+        - name: q
+          in: query
+          description: Show title filter.
+          schema: { type: string }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: One private page of results.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminShowPage' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Retry' }
+  /api/v1/admin/shows/{id}/cancel:
+    post:
+      operationId: cancelShow
+      summary: Cancel a published show before its first admission
+      security: [{ session: [], csrf: [] }]
+      description: Closes the show before processing affected orders in batches. Check remaining orders and refunds in the admin show list.
+      parameters:
+        - $ref: '#/components/parameters/ObjectId'
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/AdminKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdminDecision' }
+      responses:
+        '202': { $ref: '#/components/responses/ActionAccepted' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Retry' }
+  /api/v1/admin/payments/{id}/reconcile:
+    post:
+      operationId: reconcilePayment
+      summary: Reconcile a payment against the stored simulator result
+      security: [{ session: [], csrf: [] }]
+      description: The administrator cannot choose the outcome. Read the payment again for its current status.
+      parameters:
+        - $ref: '#/components/parameters/ObjectId'
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/AdminKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdminDecision' }
+      responses:
+        '202': { $ref: '#/components/responses/ActionAccepted' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Retry' }
+  /api/v1/admin/refunds/{id}/retry:
+    post:
+      operationId: retryRefund
+      summary: Resume a recoverable refund
+      security: [{ session: [], csrf: [] }]
+      description: Check the previous simulator attempt before retrying. Only a definitive refusal allows a new attempt key.
+      parameters:
+        - $ref: '#/components/parameters/ObjectId'
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/AdminKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdminDecision' }
+      responses:
+        '202': { $ref: '#/components/responses/ActionAccepted' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Retry' }
 components:
   securitySchemes:
     session:
@@ -897,6 +1304,12 @@ components:
       in: header
       name: X-CSRF-TOKEN
   parameters:
+    AdminKey:
+      in: header
+      name: Idempotency-Key
+      required: true
+      schema: { type: string, pattern: '^[A-Za-z0-9._:-]{1,128}$' }
+      description: Keep the same key, target and reason when retrying a lost response. Changed input under that key returns 409.
     ObjectId:
       name: id
       in: path
@@ -919,6 +1332,198 @@ components:
       schema: { type: string, format: uri }
       description: The browser supplies its own origin. Local clients use the loopback API origin.
   schemas:
+    Notice:
+      type: object
+      additionalProperties: false
+      required: [id, kind, orderId, message, createdAt, readAt]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string }
+        orderId: { type: string, format: uuid, nullable: true }
+        message: { type: string }
+        createdAt: { type: string, format: date-time }
+        readAt: { type: string, format: date-time, nullable: true }
+    NoticePage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Notice' } }
+        nextCursor: { type: string, nullable: true }
+    Attendee:
+      type: object
+      additionalProperties: false
+      required: [id, ticketRef, seatLabel, status]
+      properties:
+        id: { type: string, format: uuid }
+        ticketRef: { type: string }
+        seatLabel: { type: string }
+        status: { type: string, enum: [VALID, USED] }
+    AttendeePage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Attendee' } }
+        nextCursor: { type: string, nullable: true }
+    ManagedUser:
+      type: object
+      additionalProperties: false
+      required: [id, displayName, status, roles, self]
+      properties:
+        id: { type: string, format: uuid }
+        displayName: { type: string }
+        status: { type: string, enum: [ACTIVE, SUSPENDED] }
+        roles: { type: array, items: { $ref: '#/components/schemas/Role' } }
+        self: { type: boolean }
+    ManagedUserPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/ManagedUser' } }
+        nextCursor: { type: string, nullable: true }
+    AccountChange:
+      type: object
+      additionalProperties: false
+      required: [status, reason]
+      properties:
+        status: { type: string, enum: [ACTIVE, SUSPENDED] }
+        reason: { type: string, minLength: 1, maxLength: 300, description: Trimmed reason for this action. }
+    AdminDashboard:
+      type: object
+      additionalProperties: false
+      required: [pendingEvents, unresolvedPayments, failedRefunds, activeCancellations]
+      properties:
+        pendingEvents: { type: integer, minimum: 0 }
+        unresolvedPayments: { type: integer, minimum: 0 }
+        failedRefunds: { type: integer, minimum: 0 }
+        activeCancellations: { type: integer, minimum: 0 }
+    AdminHealth:
+      type: object
+      additionalProperties: false
+      required: [asOf, database, readyJobs, runningJobs, deadJobs, staleJobs, oldestReadyAt]
+      properties:
+        asOf: { type: string, format: date-time }
+        database: { type: string, enum: [UP] }
+        readyJobs: { type: integer, minimum: 0 }
+        runningJobs: { type: integer, minimum: 0 }
+        deadJobs: { type: integer, minimum: 0 }
+        staleJobs: { type: integer, minimum: 0 }
+        oldestReadyAt: { type: string, format: date-time, nullable: true }
+    AuditEntry:
+      type: object
+      additionalProperties: false
+      required: [id, actor, action, entityType, entityId, requestId, createdAt, reason]
+      properties:
+        id: { type: string, format: uuid }
+        actor: { type: string }
+        action: { type: string }
+        entityType: { type: string }
+        entityId: { type: string, format: uuid }
+        requestId: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+        reason: { type: string, nullable: true }
+    AuditEntryPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/AuditEntry' } }
+        nextCursor: { type: string, nullable: true }
+    AdminBooking:
+      type: object
+      additionalProperties: false
+      required: [id, bookingRef, title, status, createdAt, totalPaise]
+      properties:
+        id: { type: string, format: uuid }
+        bookingRef: { type: string, nullable: true }
+        title: { type: string }
+        status: { type: string, enum: [HELD, EXPIRED, RELEASED, CONFIRMED, CANCELLED] }
+        createdAt: { type: string, format: date-time }
+        totalPaise: { type: integer, format: int64, minimum: 1 }
+    AdminBookingPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/AdminBooking' } }
+        nextCursor: { type: string, nullable: true }
+    TimelineItem:
+      type: object
+      additionalProperties: false
+      required: [at, action]
+      properties:
+        at: { type: string, format: date-time }
+        action: { type: string }
+    BookingTrace:
+      type: object
+      additionalProperties: false
+      required: [id, bookingRef, title, status, createdAt, totalPaise, timeline]
+      properties:
+        id: { type: string, format: uuid }
+        bookingRef: { type: string, nullable: true }
+        title: { type: string }
+        status: { type: string, enum: [HELD, EXPIRED, RELEASED, CONFIRMED, CANCELLED] }
+        createdAt: { type: string, format: date-time }
+        totalPaise: { type: integer, format: int64, minimum: 1 }
+        timeline: { type: array, items: { $ref: '#/components/schemas/TimelineItem' } }
+    AdminPayment:
+      type: object
+      additionalProperties: false
+      required: [id, orderId, bookingRef, title, status, createdAt, amountPaise, refundId, refundStatus, canReconcile, canRetry]
+      properties:
+        id: { type: string, format: uuid }
+        orderId: { type: string, format: uuid }
+        bookingRef: { type: string, nullable: true }
+        title: { type: string }
+        status: { type: string, enum: [PENDING, SUCCEEDED, FAILED] }
+        createdAt: { type: string, format: date-time }
+        amountPaise: { type: integer, format: int64, minimum: 1 }
+        refundId: { type: string, format: uuid, nullable: true }
+        refundStatus: { type: string, enum: [QUEUED, PROCESSING, SUCCEEDED, FAILED], nullable: true }
+        canReconcile: { type: boolean }
+        canRetry: { type: boolean }
+    AdminPaymentPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/AdminPayment' } }
+        nextCursor: { type: string, nullable: true }
+    AdminShow:
+      type: object
+      additionalProperties: false
+      required: [id, title, startsAt, status, remainingOrders, pendingRefunds, canCancel]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        startsAt: { type: string, format: date-time }
+        status: { type: string, enum: [PUBLISHED, CANCELLED] }
+        remainingOrders: { type: integer, minimum: 0 }
+        pendingRefunds: { type: integer, minimum: 0 }
+        canCancel: { type: boolean }
+    AdminShowPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/AdminShow' } }
+        nextCursor: { type: string, nullable: true }
+    AdminDecision:
+      type: object
+      additionalProperties: false
+      required: [confirm, reason]
+      properties:
+        confirm: { type: boolean, enum: [true] }
+        reason: { type: string, minLength: 1, maxLength: 300, description: Trimmed reason for this action. }
+    AcceptedAction:
+      type: object
+      additionalProperties: false
+      required: [id, status]
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [ACCEPTED] }
     EventCategory:
       type: string
       enum: [CONCERT, COMEDY, SPORTS, COLLEGE_FEST, WORKSHOP, THEATRE]
@@ -1124,6 +1729,36 @@ components:
         usedAt: { type: string, format: date-time }
         credential: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
         qrPng: { type: string, format: byte, description: Base64 PNG of the same admission credential. }
+    ShowAnalytics:
+      type: object
+      additionalProperties: false
+      required: [showId, title, venueName, timezone, startsAt, showStatus, asOf, from, to,
+                 capacity, bookedSeats, heldSeats, usedTickets, bookedPaise, grossPaise,
+                 refundedPaise, netPaise, pendingRefundPaise, pendingRefundCount, currency]
+      description: |
+        Both dates are null for all activity. Occupancy is bookedSeats divided by capacity.
+        Show N/A when capacity is zero. A used ticket still occupies a booked seat.
+      properties:
+        showId: { type: string, format: uuid }
+        title: { type: string }
+        venueName: { type: string }
+        timezone: { type: string }
+        startsAt: { type: string, format: date-time }
+        showStatus: { type: string, enum: [DRAFT, PUBLISHED, CANCELLED, ENDED] }
+        asOf: { type: string, format: date-time }
+        from: { type: string, format: date, nullable: true }
+        to: { type: string, format: date, nullable: true }
+        capacity: { type: integer, minimum: 0, description: Unblocked seats. }
+        bookedSeats: { type: integer, minimum: 0, description: Active confirmed seats excluding holds. }
+        heldSeats: { type: integer, minimum: 0, description: Seats in unexpired holds. }
+        usedTickets: { type: integer, minimum: 0, description: Tickets already checked in. }
+        bookedPaise: { type: integer, format: int64, minimum: 0, description: Face value of current confirmed seats. }
+        grossPaise: { type: integer, format: int64, minimum: 0, description: Successful captures settled in the range including late charges. }
+        refundedPaise: { type: integer, format: int64, minimum: 0, description: Refunds completed in the range. }
+        netPaise: { type: integer, format: int64, description: Gross less completed refunds. Can be negative for a refund-only range. }
+        pendingRefundPaise: { type: integer, format: int64, minimum: 0, description: Current outstanding refund amount. }
+        pendingRefundCount: { type: integer, minimum: 0, description: Current number of outstanding refunds. }
+        currency: { type: string, enum: [INR] }
     Entry:
       type: object
       additionalProperties: false
@@ -1428,6 +2063,13 @@ components:
         requestId: { type: string, format: uuid }
         conflictingSeatIds: { type: array, items: { type: string, format: uuid } }
   responses:
+    ActionAccepted:
+      description: The target ID and original acceptance receipt. Check live progress separately.
+      headers:
+        Cache-Control: { $ref: '#/components/headers/NoStore' }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/AcceptedAction' }
     Profile:
       description: Current account and assigned roles.
       content:

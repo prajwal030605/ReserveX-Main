@@ -1,0 +1,20 @@
+meta {
+  name: Keep show reports private
+  type: http
+  seq: 23
+}
+
+get {
+  url: {{baseUrl}}/api/v1/organizer/shows/{{reportShow}}/analytics
+  body: none
+  auth: none
+}
+
+tests {
+  test("A customer cannot read organizer sales or inventory", () => {
+    expect(res.status).to.equal(403);
+    expect(res.body.code).to.equal("WORKSPACE_FORBIDDEN");
+    expect(res.body).not.to.have.property("grossPaise");
+    expect(res.body).not.to.have.property("bookedSeats");
+  });
+}

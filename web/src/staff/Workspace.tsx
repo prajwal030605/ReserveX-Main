@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowLeft, ArrowRight, Building2, CalendarDays, CircleAlert, CircleCheck, Clock3,
-  FilePenLine, Inbox, RefreshCw, ShieldCheck, Ticket } from 'lucide-react'
+import { Activity, ArrowLeft, ArrowRight, Building2, CalendarDays, CircleAlert, CircleCheck, Clock3,
+  FilePenLine, History, Inbox, LayoutDashboard, Menu, Receipt, RefreshCw, ShieldCheck, Ticket, UsersRound } from 'lucide-react'
 import { Link, Navigate, NavLink, Outlet, useLocation, useSearchParams } from 'react-router'
 import { AccountError, explain, getProfile, type Profile } from '../account/api'
 import { authLink, destination } from '../account/destination'
@@ -15,7 +15,7 @@ export function Problem({ error, retry }: { error: unknown, retry?: () => void }
   const code = error instanceof AccountError ? error.code : ''
   if (code === 'SIGN_IN_REQUIRED') return <ReturnToLogin />
   const access = code === 'WORKSPACE_FORBIDDEN' || code === 'ACCOUNT_INACTIVE'
-  const missing = code === 'EVENT_NOT_FOUND' || code === 'VENUE_NOT_FOUND'
+  const missing = ['EVENT_NOT_FOUND', 'VENUE_NOT_FOUND', 'SHOW_NOT_FOUND', 'BOOKING_NOT_FOUND'].includes(code)
   const stale = code === 'STALE_VERSION' || code === 'EVENT_LOCKED' || code === 'SHOW_LOCKED'
   return (
     <div className="staff-problem" role="alert">
@@ -66,18 +66,35 @@ export function Workspace({ role }: { role: 'ADMIN' | 'ORGANIZER' }) {
           {admin ? <ShieldCheck aria-hidden /> : <Building2 aria-hidden />}
           <div><b>{admin ? 'Admin' : 'Organizer'}</b><span>{user.displayName}</span></div>
         </div>
-        <nav aria-label="Workspace">
-          {admin ? <NavLink to="/admin/events"><Inbox aria-hidden /> Review queue</NavLink> : <>
+        {admin ? <AdminNavigation key={location.key} /> :
+          <nav aria-label="Workspace">
             <NavLink to="/organizer" end className={location.pathname.includes('/events/') ? 'active' : undefined}>
               <CalendarDays aria-hidden />Events
             </NavLink>
             <NavLink to="/organizer/venues"><Ticket aria-hidden />Venues</NavLink>
-          </>}
-        </nav>
+          </nav>}
       </aside>
-      <main key={user.id + location.key} className="desk-main"><Outlet /></main>
+      <main key={user.id + location.key} className="desk-main"><Outlet context={user} /></main>
     </div>
   )
+}
+
+const adminLinks = [
+  ['', 'Overview', LayoutDashboard], ['/events', 'Review queue', Inbox], ['/shows', 'Shows', CalendarDays],
+  ['/bookings', 'Bookings', Ticket], ['/payments', 'Payments', Receipt], ['/users', 'Users', UsersRound],
+  ['/audit', 'Audit history', History], ['/health', 'Health', Activity],
+] as const
+
+function AdminNavigation() {
+  const [open, setOpen] = useState(false)
+  return <>
+    <button type="button" className="ghost rail-toggle" aria-expanded={open} aria-controls="admin-links"
+      onClick={() => setOpen(!open)}><Menu aria-hidden />Menu</button>
+    <nav id="admin-links" aria-label="Workspace" className={open ? 'open' : ''}>
+      {adminLinks.map(([path, label, Icon]) =>
+        <NavLink key={path} to={'/admin' + path} end={!path}><Icon aria-hidden />{label}</NavLink>)}
+    </nav>
+  </>
 }
 
 // Keep a failed read retryable. Writes are always a separate, explicit action.

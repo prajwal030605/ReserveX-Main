@@ -22,7 +22,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import tools.jackson.databind.ObjectMapper;
 
 @RestControllerAdvice(basePackages = {"com.reservex.account", "com.reservex.catalog",
-        "com.reservex.reservation", "com.reservex.payment", "com.reservex.ticket"})
+        "com.reservex.reservation", "com.reservex.payment", "com.reservex.ticket",
+        "com.reservex.reporting", "com.reservex.operations"})
 public class ApiErrors {
     private static final Logger log = LoggerFactory.getLogger(ApiErrors.class);
     private final ObjectMapper json;

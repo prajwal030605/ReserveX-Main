@@ -75,6 +75,10 @@ public class Accounts implements UserDetailsService {
         return profiles.getFirst();
     }
 
+    public UUID requireActive(String email) {
+        return current(email).id();
+    }
+
     public UUID requireCustomer(String email) {
         return requireRole(email, "CUSTOMER");
     }

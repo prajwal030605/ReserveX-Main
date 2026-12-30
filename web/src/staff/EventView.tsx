@@ -1,4 +1,4 @@
-import { CalendarDays, MapPin, Pencil, ScanLine, Ticket } from 'lucide-react'
+import { CalendarDays, ChartColumn, MapPin, Pencil, ScanLine, Ticket, UsersRound } from 'lucide-react'
 import { Link } from 'react-router'
 import { category, eventsPath, price, when, type Listing, type Show } from './api'
 import { Status } from './Workspace'
@@ -22,8 +22,8 @@ export function EventBanner({ event, organizer }: { event: Listing, organizer?: 
   )
 }
 
-function ScheduleCard({ show, edit, conflict, checkIn }: {
-  show: Show, edit?: string, conflict: boolean, checkIn: boolean,
+function ScheduleCard({ show, edit, conflict, operations }: {
+  show: Show, edit?: string, conflict: boolean, operations: boolean,
 }) {
   const { seats, timezone, startsAt } = show
   const available = seats.filter(s => !s.blocked)
@@ -45,9 +45,13 @@ function ScheduleCard({ show, edit, conflict, checkIn }: {
           <p><MapPin aria-hidden /> {show.venueName}, {show.city}</p>
         </div>
         {edit && <Link className="nav-link" to={edit}><Pencil aria-hidden /> Edit show</Link>}
-        {checkIn && show.status === 'PUBLISHED' &&
-          <Link className="nav-link" to={'/organizer/shows/' + show.id + '/scan'}><ScanLine aria-hidden /> Check in</Link>}
       </div>
+      {operations && <div className="tools show-tools">
+        <Link className="nav-link" to={'/organizer/shows/' + show.id + '/analytics'}><ChartColumn aria-hidden /> Analytics</Link>
+        <Link className="nav-link" to={'/organizer/shows/' + show.id + '/attendees'}><UsersRound aria-hidden /> Attendees</Link>
+        {show.status === 'PUBLISHED' &&
+          <Link className="nav-link" to={'/organizer/shows/' + show.id + '/scan'}><ScanLine aria-hidden /> Check in</Link>}
+      </div>}
       {conflict && <p className="warning">Venue conflict. This time overlaps another performance.</p>}
       <div className="inventory">
         <span><Ticket aria-hidden /> {available.length} of {seats.length} seats unblocked</span>
@@ -62,8 +66,8 @@ function ScheduleCard({ show, edit, conflict, checkIn }: {
   )
 }
 
-export function Performances({ event, edit = false, conflicts = [], checkIn = false }: {
-  event: Listing, edit?: boolean, conflicts?: string[], checkIn?: boolean
+export function Performances({ event, edit = false, conflicts = [], operations = false }: {
+  event: Listing, edit?: boolean, conflicts?: string[], operations?: boolean
 }) {
   const path = eventsPath + '/' + event.id + '/shows'
   return <>
@@ -74,7 +78,7 @@ export function Performances({ event, edit = false, conflicts = [], checkIn = fa
     {event.shows.length === 0 && <div className="panel empty">
       <CalendarDays aria-hidden /><h3>No shows yet</h3><p>Add a date, venue and seat prices to submit this event.</p>
     </div>}
-    {event.shows.map(show => <ScheduleCard key={show.id} show={show} checkIn={checkIn}
+    {event.shows.map(show => <ScheduleCard key={show.id} show={show} operations={operations}
       edit={edit ? path + '?edit=' + show.id : undefined} conflict={conflicts.includes(show.id)} />)}
   </>
 }

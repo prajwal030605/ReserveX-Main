@@ -4,6 +4,7 @@ import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { AccountError, explain, getProfile, logout, type Profile } from './api'
 import { authLink, destination } from './destination'
 import { CurrentHolds } from '../reservation/CurrentHolds'
+import { Notifications } from './Notifications'
 
 const workspaceDetails = {
   CUSTOMER: { name: 'Customer', Icon: Ticket },
@@ -112,7 +113,7 @@ function Account({ workspace }: { workspace: string | null }) {
           const { name, Icon } = workspaceDetails[role]
           return (
             <li key={role}>
-              <Link to={role === 'ORGANIZER' ? '/organizer' : role === 'ADMIN' ? '/admin/events' : '/account?workspace=CUSTOMER'}
+              <Link to={role === 'ORGANIZER' ? '/organizer' : role === 'ADMIN' ? '/admin' : '/account?workspace=CUSTOMER'}
                 aria-current={role === 'CUSTOMER' && active === role ? 'page' : undefined}
                 className="flex min-h-16 items-center gap-3 rounded-lg border border-line p-3 font-semibold hover:border-primary aria-[current=page]:border-primary aria-[current=page]:bg-tint">
                 <Icon aria-hidden="true" className="text-primary" size={22} />
@@ -135,6 +136,7 @@ function Account({ workspace }: { workspace: string | null }) {
       <button type="button" className="nav-link mt-2" onClick={signOut} disabled={busy}>
         <LogOut size={18} aria-hidden="true" />{busy ? 'Signing out…' : 'Sign out'}
       </button>
+      <Notifications />
     </>
   )
 }

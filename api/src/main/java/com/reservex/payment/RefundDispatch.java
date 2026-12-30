@@ -151,7 +151,16 @@ class RefundDispatch {
                     INSERT INTO audit_log (action, entity_type, entity_id, request_id, safe_details, created_at)
                     VALUES (?, 'REFUND', ?, ?, jsonb_build_object('attempt', ?, 'operationKey', ?::text), ?)
                     """, "REFUND_" + result.outcome(), id, claim.event(), attempt.number(), result.key(), at);
-            if (!success && failures < 4) {
+            if (success || failures >= 4) {
+                db.update("""
+                        INSERT INTO notifications (recipient_id, source_event_id, kind, order_id, message)
+                        SELECT o.customer_id, ?, ?, o.id, ?
+                        FROM payments p JOIN orders o ON o.id=p.order_id WHERE p.id=?
+                        ON CONFLICT (recipient_id, source_event_id, kind) DO NOTHING
+                        """, claim.event(), "REFUND_" + result.outcome(), success
+                        ? "Your full simulated refund was completed."
+                        : "Your simulated refund could not be completed. Check your booking for updates.", payment);
+            } else {
                 db.update("""
                         UPDATE refunds SET status = 'QUEUED', operation_key = ?, provider_ref = NULL, updated_at = ?
                         WHERE id = ?

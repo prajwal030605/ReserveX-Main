@@ -120,7 +120,7 @@ function Draft({ event }: { event: Listing }) {
       <section className="shows">
         {editing && <div className="edit-form"><h2>Edit event</h2>
           <EventForm event={event} onCancel={() => setEditing(false)} /></div>}
-        <Performances event={event} edit={draft && !editing && !busy} checkIn={event.status === 'APPROVED'} />
+        <Performances event={event} edit={draft && !editing && !busy} operations={event.status === 'APPROVED' || event.status === 'ARCHIVED'} />
       </section>
       <aside className="panel next-steps">
         <h2>{draft ? 'Ready for review?' : rejected ? 'Changes requested' : event.status === 'REVIEW'

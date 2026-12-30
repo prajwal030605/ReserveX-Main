@@ -84,7 +84,8 @@ class AccountSecurity {
                                 "/api/v1/payments", "/api/v1/payments/{id}",
                                 "/api/v1/bookings", "/api/v1/bookings/{id}", "/api/v1/bookings/{id}/tickets",
                                 "/api/v1/bookings/{id}/cancel", "/api/v1/tickets/{id}/print",
-                                "/api/v1/admin/events", "/api/v1/admin/events/**").authenticated()
+                                "/api/v1/notifications", "/api/v1/notifications/{id}",
+                                "/api/v1/admin/**").authenticated()
                         .requestMatchers("/api/**").denyAll()
                         .anyRequest().permitAll())
                 .exceptionHandling(errorsConfig -> errorsConfig

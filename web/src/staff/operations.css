@@ -1,0 +1,109 @@
+.staff .rail-toggle { display: none; }
+.ops-board, .ops-health { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.ops-tile { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.ops-tile > div, .ops-recovery, .ops-timeline li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.ops-tile > div { margin-bottom: 14px; color: var(--accent); }
+.ops-tile svg:first-child { width: 28px; height: 28px; }
+.ops-tile strong { font-size: 2.25rem; letter-spacing: -.04em; line-height: 1.1; }
+.ops-tile span, .ops-meta, .ops-timeline time, .ops-health dt { color: var(--muted); font-size: .9375rem; }
+.staff .ops-tile:hover { background: var(--tint); border-color: var(--accent); }
+.staff .ops-guide { margin-top: 20px; }
+.ops-guide h2 { margin-bottom: 10px; }
+.ops-guide .action { margin-top: 16px; }
+.ops-health { margin-block: 20px; }
+.ops-health > div { border-top: 1px solid var(--rule); padding-top: 12px; }
+.ops-health dd { font-weight: 680; font-size: 1.5rem; }
+.ops-intro { margin: -6px 0 20px; }
+.ops-intro h2 { margin-bottom: 6px; }
+.staff .ops-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 14px;
+  padding: 20px;
+  margin-bottom: 20px;
+}
+.ops-filters label { flex: 1 1 148px; }
+.ops-filters label:first-child { flex: 2 1 190px; }
+.ops-hint { margin-bottom: 18px; font-size: .9375rem; }
+.ops-list { display: grid; gap: 12px; margin-bottom: 20px; }
+.ops-list > li {
+  min-width: 0;
+  background: white;
+  border: 1px solid var(--rule);
+  padding: 18px 22px;
+  border-radius: 12px;
+}
+.ops-row, .ops-list > li:has(.attendee-ref) { display: flex; align-items: center; gap: 8px 20px; flex-wrap: wrap; }
+.ops-row > div:first-child { flex: 1 1 180px; }
+.ops-row h2 { font-size: 1.125rem; letter-spacing: -.02em; }
+.ops-row p, .ops-recovery p { font-size: .9375rem; margin-top: 4px; }
+.ops-row .ops-reason { color: var(--ink); border-left: 3px solid #c5c3f5; padding-left: 10px; margin-top: 8px; }
+.ops-recovery { border-top: 1px dashed #cac8d3; margin-top: 14px; padding-top: 12px; }
+.ops-recovery p { margin-right: auto; }
+.ops-list .attendee-ref { flex: 1 1 220px; font-size: .875rem; }
+.state.ACTIVE, .state.CONFIRMED, .state.SUCCEEDED, .state.USED { background: #dcf5ea; color: var(--good); }
+.state.SUSPENDED, .state.FAILED, .state.CANCELLED { background: #ffebed; color: var(--error); }
+.state.HELD, .state.PENDING, .state.VALID { background: var(--tint); color: var(--accent); }
+.ops-timeline { margin-top: 18px; }
+.ops-timeline li { position: relative; padding: 16px 0 16px 24px; }
+.ops-timeline li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 24px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.ops-timeline li + li { border-top: 1px dashed var(--rule); }
+.staff .ops-dialog {
+  width: min(480px, 100% - 32px);
+  max-height: 94dvh;
+  border-radius: 12px;
+  padding: 24px;
+  margin: auto;
+  background: white;
+  color: var(--ink);
+  overscroll-behavior: contain;
+}
+.ops-dialog::backdrop { background: #17192380; }
+.ops-dialog h2 { margin-bottom: 8px; }
+.ops-dialog .tools { justify-content: flex-end; }
+.staff .ops-dialog .danger { background: var(--error); }
+.staff .ops-dialog .danger:hover:enabled { background: #831a22; }
+
+@media (max-width: 1120px) {
+  .rail:has(#admin-links) { align-items: center; }
+  .staff .rail-toggle { display: inline-flex; }
+  .rail #admin-links { flex-basis: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .rail #admin-links:not(.open) { display: none; }
+}
+@media (max-width: 900px) {
+  .ops-board, .ops-health { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .rail #admin-links { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .staff .ops-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 16px; }
+  .ops-filters label { grid-column: 1 / -1; }
+  .ops-list > li { padding: 16px; }
+  .ops-row > div:first-child { flex-basis: 100%; }
+  .ops-row .nav-link, .ops-row .ghost { margin-left: auto; }
+  .ops-row .ops-meta { font-size: .875rem; }
+}
+@media (max-width: 480px) {
+  .ops-board { gap: 10px; }
+  .staff .ops-tile { padding: 14px; }
+  .ops-tile strong { font-size: 1.75rem; }
+  .ops-tile span { font-size: .875rem; }
+  .staff .ops-dialog { padding: 18px; }
+  .ops-dialog .tools > button { flex: 1 1 100%; }
+  .ops-list .attendee-ref { flex-basis: 100%; order: 3; }
+}

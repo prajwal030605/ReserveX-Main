@@ -93,8 +93,11 @@ class DeliveryQueue {
         transactions.run("DELIVERY_BUSY", () -> {
             int rows = db.update("""
                     INSERT INTO notifications (recipient_id, source_event_id, kind, order_id, message)
-                    SELECT customer_id, ?, 'BOOKING_CONFIRMED', id, 'Your demo booking is confirmed.'
-                    FROM orders WHERE id = ? AND confirmed_at IS NOT NULL
+                    SELECT o.customer_id, ?, 'BOOKING_CONFIRMED', o.id,
+                        CASE WHEN o.status = 'CANCELLED' OR h.status = 'CANCELLED'
+                            THEN 'Your earlier booking is now cancelled. Check its refund status.'
+                            ELSE 'Your demo booking is confirmed.' END
+                    FROM orders o JOIN shows h ON h.id=o.show_id WHERE o.id = ? AND o.confirmed_at IS NOT NULL
                     ON CONFLICT (recipient_id, source_event_id, kind) DO NOTHING
                     """, claim.event(), claim.aggregate());
             if (rows == 0 && !db.queryForObject("SELECT EXISTS (SELECT FROM notifications WHERE source_event_id = ?)",

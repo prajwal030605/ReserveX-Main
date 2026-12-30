@@ -6,6 +6,10 @@ import { Checkout } from './reservation/Checkout'
 import { Payment } from './booking/Payment'
 import { History, BookingDetail, Tickets } from './booking/Bookings'
 import { Scanner } from './staff/Scanner'
+import { Analytics } from './staff/Analytics'
+import { Attendees } from './staff/Attendees'
+import { Audit, Dashboard, Health, Shows, Users } from './staff/admin/Operations'
+import { BookingActivity, Bookings, Payments } from './staff/admin/Transactions'
 import { AccountPage } from './account/AccountPage'
 import { AuthPage } from './account/AuthPage'
 import { StatusPage } from './status/StatusPage'
@@ -17,6 +21,7 @@ import { Venues } from './staff/Venues'
 import { Queue, ReviewPage } from './staff/Review'
 import './styles.css'
 import './staff/staff.css'
+import './staff/operations.css'
 import './discovery/discovery.css'
 import './reservation/reservation.css'
 import './booking/booking.css'
@@ -45,10 +50,19 @@ createRoot(document.getElementById('root')!).render(
         <Route path="events/:id" element={<OrganizerDetail />} />
         <Route path="events/:id/shows" element={<Schedule />} />
         <Route path="shows/:id/scan" element={<Scanner />} />
+        <Route path="shows/:id/analytics" element={<Analytics />} />
+        <Route path="shows/:id/attendees" element={<Attendees />} />
         <Route path="venues" element={<Venues />} />
       </Route>
       <Route path="/admin" element={<Workspace role="ADMIN" />}>
-        <Route index element={<Navigate to="/admin/events" replace />} />
+        <Route index element={<Dashboard />} />
+        <Route path="users" element={<Users />} />
+        <Route path="shows" element={<Shows />} />
+        <Route path="bookings" element={<Bookings />} />
+        <Route path="bookings/:id" element={<BookingActivity />} />
+        <Route path="payments" element={<Payments />} />
+        <Route path="audit" element={<Audit />} />
+        <Route path="health" element={<Health />} />
         <Route path="events" element={<Queue />} />
         <Route path="events/:id" element={<ReviewPage />} />
       </Route>

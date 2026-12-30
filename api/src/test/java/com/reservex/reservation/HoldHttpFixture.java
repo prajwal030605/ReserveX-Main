@@ -232,7 +232,7 @@ public abstract class HoldHttpFixture {
         return login(id, email);
     }
 
-    Session login(UUID user, String email) throws Exception {
+    protected Session login(UUID user, String email) throws Exception {
         var first = send(null, "GET", "/auth/csrf", null, null);
         var guest = new Session(user, first.cookie(), first.expect(200).get("token").asString());
         var signedIn = send(guest, "POST", "/auth/login", Map.of("email", email, "password", PASSWORD), null);
@@ -265,7 +265,7 @@ public abstract class HoldHttpFixture {
         }
         var cookie = result.headers().firstValue("Set-Cookie").orElse("").split(";")[0];
         var response = json.readTree(result.body().isEmpty() ? "{}" : result.body());
-        if (result.statusCode() == 202) {
+        if (result.statusCode() == 202 && path.equals("/payments")) {
             assertEquals("/api/v1/payments/" + response.get("paymentId").asString(),
                     result.headers().firstValue("Location").orElseThrow());
         }

@@ -19,6 +19,7 @@ script:post-response {
   const event = res.body.items.find(item => item.slug === "midnight-frequencies"
     && item.nextShow.venueName === "Riverlight Hall" && item.nextShow.state === "ON_SALE");
   bru.setVar("demoShow", event ? event.nextShow.id : "");
+  bru.setVar("reportShow", event ? event.nextShow.id : "10000000-0000-4000-8000-000000000001");
   bru.setVar("demoPair", "");
   bru.setVar("heldOrder", "");
   bru.setVar("paymentId", "");
