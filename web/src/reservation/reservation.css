@@ -10,6 +10,10 @@
 .show-bar, .show-info, .seat-tools, .seat-legend, .hold-clock { flex-wrap: wrap; }
 .show-bar { border-bottom: 1px solid var(--edge); padding-block: 12px; margin-bottom: 28px; gap: 20px; }
 .show-bar button { margin-left: auto; }
+.seat-updates { display: flex; align-items: center; gap: 6px; font-size: .875rem; color: var(--color-secondary); }
+.seat-updates svg { width: 17px; height: 17px; flex: none; }
+.seat-updates[data-link=live] { color: var(--color-success); font-weight: 600; }
+.seat-updates:empty { display: none; }
 .show-info { color: var(--color-secondary); font-size: .9375rem; gap: 4px 14px; }
 .show-info strong { color: var(--color-ink); font-size: 1rem; }
 .show-bar .show-info { border-left: 1px solid var(--edge); padding-left: 20px; flex: 1; }
@@ -93,6 +97,7 @@
   .seat-layout .seat-summary { position: static; }
   .show-bar { margin-bottom: 16px; gap: 6px; }
   .show-bar .show-info { order: 3; flex: 0 0 100%; border: none; padding: 0; }
+  .show-bar .seat-updates { order: 4; width: 100%; margin-top: 4px; }
   .show-bar strong { width: 100%; font-size: 1.35rem; letter-spacing: -.035em; }
   .checkout { margin-top: 24px; }
 }

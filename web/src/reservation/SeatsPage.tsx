@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, RefreshCw } from 'lucide-react'
+import { ArrowLeft, Radio, RefreshCw, WifiOff } from 'lucide-react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { AccountError } from '../account/api'
 import { authLink } from '../account/destination'
 import { price } from '../catalog'
-import { code, createHold, loadShow, seatPath, validId, type Plan, type Seat } from './api'
-import { useSnapshot } from './snapshot'
+import { code, createHold, seatPath, validId, type Plan, type Seat } from './api'
+import { useLiveSeats, type LinkState } from './liveSeats'
 import { Details, Lines, Stale, Unavailable, Waiting } from './Summary'
 import { SeatPicker } from './SeatPicker'
 
@@ -18,14 +18,14 @@ export function SeatsPage() {
 }
 
 function Show({ id }: { id: string }) {
-  const { data, loading, error, refresh, slow } = useSnapshot(id, loadShow)
+  const { data, loading, error, refresh, slow, link } = useLiveSeats(id)
   useEffect(() => { window.scrollTo(0, 0) }, [])
   if (error === 'SHOW_NOT_FOUND') return <Unavailable title="Show unavailable" />
   if (error === 'ACCOUNT_INACTIVE') return <Unavailable title="Account inactive" />
   if (data?.orderId) return <Navigate replace to={'/checkout/' + data.orderId} />
   if (!data?.plan) return loading ? <Waiting slow={slow} /> : <Stale error={error} refresh={refresh} />
   return <Selection key={data.buyer ?? 'guest'} plan={data.plan} buyer={data.buyer}
-    denied={data.denied} loading={loading} error={error} refresh={refresh} />
+    denied={data.denied} loading={loading} error={error} refresh={refresh} link={link} />
 }
 
 // Only public, unconfirmed seat IDs cross the sign-in screen. Revalidate them on return.
@@ -37,10 +37,17 @@ function fromLogin(key: string, plan: Plan) {
 }
 
 type Props = {
-  plan: Plan, buyer: string | null, denied: boolean, loading: boolean, error: string, refresh: () => void,
+  plan: Plan, buyer: string | null, denied: boolean, loading: boolean, error: string, refresh: () => void, link: LinkState,
 }
 
-function Selection({ plan, buyer, denied, loading, error, refresh }: Props) {
+const updates = {
+  connecting: 'Connecting…',
+  live: 'Live updates',
+  reconnecting: 'Reconnecting · Seat information may be out of date.',
+  polling: 'Reconnecting · Checking every 5 seconds.',
+}
+
+function Selection({ plan, buyer, denied, loading, error, refresh, link }: Props) {
   const navigate = useNavigate()
   const path = seatPath(plan.showId)
   const [chosen, setChosen] = useState(() => fromLogin(path, plan))
@@ -48,6 +55,7 @@ function Selection({ plan, buyer, denied, loading, error, refresh }: Props) {
   const [busy, setBusy] = useState(false)
   const retry = useRef<string | null>(null)
   const message = useRef<HTMLDivElement>(null)
+  const focusWarning = useRef(false)
   const mounted = useRef(true)
   const [cooldown, setCooldown] = useState(0)
   const now = Date.parse(plan.serverNow)
@@ -80,22 +88,29 @@ function Selection({ plan, buyer, denied, loading, error, refresh }: Props) {
   }, [plan, upcoming, now, refresh])
 
   useEffect(() => {
+    if (busy || loading || error) return
     const lost = chosen.filter(s => !plan.seats.some(item => item.id === s.id && item.state === 'AVAILABLE'))
     if (lost.length) {
+      // Announce a live change without moving the keyboard away from the map.
+      focusWarning.current = false
       retry.current = null
       setChosen(chosen.filter(s => !lost.includes(s)))
       setWarning(lost.map(s => s.label).join(', ') + ' no longer available. Choose another seat.')
     }
-  }, [plan, chosen])
+  }, [plan, chosen, busy, loading, error])
 
   useEffect(() => {
-    if (warning && !loading) message.current?.focus()
+    if (warning && !loading && focusWarning.current) {
+      message.current?.focus()
+      focusWarning.current = false
+    }
   }, [warning, loading])
 
   function toggle(seat: Seat) {
     if (locked) return
     const exists = chosen.some(s => s.id === seat.id)
     if (!exists && chosen.length === 6) {
+      focusWarning.current = true
       setWarning('Choose up to 6 seats. Remove one to select another.')
       return
     }
@@ -115,6 +130,7 @@ function Selection({ plan, buyer, denied, loading, error, refresh }: Props) {
       if (mounted.current) navigate('/checkout/' + result.orderId)
     } catch (failure) {
       if (!mounted.current) return
+      focusWarning.current = true
       const reason = code(failure)
       if (reason === 'SEAT_CONFLICT' && failure instanceof AccountError) {
         const lost = chosen.filter(s => failure.conflictingSeatIds.includes(s.id))
@@ -147,6 +163,9 @@ function Selection({ plan, buyer, denied, loading, error, refresh }: Props) {
     <div className="show-bar">
       <Link className="nav-link" to={'/events/' + plan.eventId + '?show=' + plan.showId}><ArrowLeft aria-hidden /> Change show</Link>
       <Details plan={plan} />
+      <span aria-live="polite" className="seat-updates" data-link={link}>
+        {!error && <>{link === 'live' ? <Radio aria-hidden /> : <WifiOff aria-hidden />}{updates[link]}</>}
+      </span>
       <button className="nav-link" onClick={refresh} disabled={busy || loading}><RefreshCw aria-hidden />Refresh</button>
     </div>
     {error && <Stale error={error} refresh={refresh} />}

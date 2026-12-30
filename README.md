@@ -2,7 +2,9 @@
 
 ReserveX is an event booking project about a race between two buyers. Both can select A6. When they ask to hold it, only one should get the seat. If the other buyer requested A6 and A7 together, that buyer should get neither seat and a clear way to try again.
 
-**Current stage · M7A complete** — Customers can [find a show](#find-an-event-without-signing-in), [compete for seats](#try-the-two-browser-demo), [buy and print tickets](#buy-and-check-in) and [cancel a whole booking](#cancel-a-booking). Organizers can admit each seat once, [check sales](#read-a-show-report) and export attendees. Admins can [trace orders and recover failed jobs](#run-operations). Payments and refunds run in a local simulator.
+**Current stage · M7B complete** — Customers can [find a show](#find-an-event-without-signing-in), [watch seats change live](#try-the-two-browser-demo), [buy and print tickets](#buy-and-check-in) and [cancel a whole booking](#cancel-a-booking). Organizers can admit each seat once, [check sales](#read-a-show-report) and export attendees. Admins can [trace orders and recover failed jobs](#run-operations). Payments and refunds run in a local simulator.
+
+[Live seat map](docs/screenshots/live-seats-desktop.png) · [A5 held and A6 still selected on a phone](docs/screenshots/live-seats-phone.png) · [How recovery works](docs/verification/m7b.md)
 
 [Local performance results](docs/verification/m7a.md) · Three trials with 50 browsing users measured a listing p95 of 7.76–9.41 ms. A separate race for A5 produced one hold and 99 expected conflicts across 100 buyers. [Run it locally](tests/load/README.md).
 
@@ -49,7 +51,7 @@ JAVA_HOME="$(/usr/libexec/java_home -F -v 21)" ./mvnw clean verify
 
 If your terminal already uses JDK 21, the two commands inside `api/` are `./mvnw clean verify` and `java -jar target/reservex-api-0.0.1-SNAPSHOT.jar`.
 
-Check for 149 tests with zero failures, errors or skips and `BUILD SUCCESS`. These Java tests use `reservex_test`. Schema checks roll back. HTTP and concurrency tests remove their own committed fixtures. The JAR uses `reservex`. The [86 reservation, payment, entry, refund, reporting and operations integration tests](#run-the-reservation-integration-tests) run separately with Compose stopped.
+Check for 149 tests with zero failures, errors or skips and `BUILD SUCCESS`. These Java tests use `reservex_test`. Schema checks roll back. HTTP and concurrency tests remove their own committed fixtures. The JAR uses `reservex`. The [92 reservation, payment, entry, refund, reporting, operations and live seat integration tests](#run-the-reservation-integration-tests) run separately with Compose stopped.
 
 Flyway runs [V1 · identity](api/src/main/resources/db/migration/V1__users_and_roles.sql), [V2 · venues and catalog](api/src/main/resources/db/migration/V2__venues_and_catalog.sql), [V3 · shows and inventory](api/src/main/resources/db/migration/V3__shows_and_inventory.sql), [V4 · orders and allocations](api/src/main/resources/db/migration/V4__orders_and_allocations.sql), [V5 · retries, queued work, notices and audit](api/src/main/resources/db/migration/V5__idempotency_outbox_notifications_and_audit.sql), [V6 · payments, simulator, refunds and tickets](api/src/main/resources/db/migration/V6__payments_simulator_refunds_and_tickets.sql), [V6.1 · decision time permissions](api/src/main/resources/db/migration/V6_1__booking_decision_timestamps.sql) and [V7 · reporting indexes](api/src/main/resources/db/migration/V7__show_reporting_indexes.sql) in order. It skips versions already installed.
 
@@ -78,7 +80,7 @@ npm ci
 npm run dev
 ```
 
-Open [ReserveX on port 5173](http://127.0.0.1:5173/). The home page starts in Delhi. A new default database has no events. Visit [System status](http://127.0.0.1:5173/status) for **All systems ready** and **Check again**. The [Vite proxy](web/vite.config.ts) forwards `/api` to Spring Boot. PostgreSQL credentials stay on the server.
+Open [ReserveX on port 5173](http://127.0.0.1:5173/). The home page starts in Delhi. A new default database has no events. Visit [System status](http://127.0.0.1:5173/status) for **All systems ready** and **Check again**. The [Vite proxy](web/vite.config.ts) forwards `/api` and WebSocket upgrades for `/ws/seats` to Spring Boot. PostgreSQL credentials stay on the server.
 
 ## Find an event without signing in
 
@@ -170,11 +172,13 @@ With PostgreSQL running and Java 21 selected, run the 62 reservation checks from
 1. Start the [local demo](#optional-staff-demo) and [web app](#run-the-web-app). Open the Delhi guide in two separate profiles, for example a regular window and a private window. Two tabs sharing cookies represent one customer.
 2. In each window open **Midnight Frequencies**, select the same night and choose **Choose seats**. Use **Sign in to hold seats** with the two different demo customers. After sign-in the app checks the latest availability. A customer with an existing hold for this show returns to checkout.
 3. Select A5 and A6 in both windows before submitting either. The total is ₹9,998 and the two seats sit across the aisle. Use the map with arrow keys and Space or switch to the list and choose a section and row. Only the map pans. For adjacent seats try C3 and C4.
-4. In the first window press **Hold 2 seats**. In the second, press the same button before refreshing. The first customer should see the fixed deadline. The second should see both seat labels in a conflict message and have zero seats held.
-5. Reload checkout or follow **My account** → **Resume hold**. The original expiry stays fixed. Choose **Release seats**, then **Refresh** in the other window. Repeat with just A6 in the first window. The second customer should keep A5 selected locally and can add A4 and retry.
+4. Keep both windows visible. With **Live updates** showing, press **Hold 2 seats** in the first window. The first customer sees a fixed deadline. The second sees A5 and A6 change to **Held** automatically. If both submit before the update arrives, only one gets the pair. The other sees a conflict.
+5. Reload checkout or follow **My account** → **Resume hold**. The original expiry stays fixed. Choose **Release seats**. Both become available again. Repeat with only A5 in the first window and both seats selected in the second. The second customer keeps A6 selected and can add another available seat.
 6. Leave a hold open for five minutes. At expiry choose **Choose seats again**. Opening a fresh expired receipt link returns to events because the expired response omits the previous receipt. Use [the database checks](docs/verification/m4.md#check-ownership-during-the-demo) to inspect ownership.
 
-The initial list uses the same seat records as the map. Switching views or rows preserves choices. The command sends only seat and show IDs, the request key and normal session protections. A timed-out write triggers a read. If a hold exists the browser opens it. Otherwise an explicit retry of the unchanged selection on that screen reuses the original key. Other buyers' changes appear on refresh, tab resume, reconnect or conflict. Live push is planned for M7.
+The initial list uses the same seat records as the map. Switching views or rows preserves choices. The command sends only seat and show IDs, the request key and normal session protections. A timed-out write triggers a read. If a hold exists the browser opens it. Otherwise an explicit retry of the unchanged selection on that screen reuses the original key.
+
+A WebSocket message tells the browser to read the map again. PostgreSQL decides each hold. If the connection drops, the page marks the map stale and pauses submission until a fresh read succeeds. It then checks about every five seconds while visible. Reconnecting triggers another full read. See the [protocol and restart drill](docs/verification/m7b.md).
 
 ## Hold and release seats
 
@@ -240,7 +244,7 @@ scripts/toolchain.sh test-holds
 scripts/toolchain.sh db-up
 ```
 
-Testcontainers starts isolated PostgreSQL 17.12 databases, applies V1–V7 and removes the containers on normal completion. The suite runs 24 reservation, [17 payment](api/src/test/java/com/reservex/payment/PaymentIT.java), [11 recovery](api/src/test/java/com/reservex/payment/PaymentRecoveryIT.java), [six booking and admission checks](api/src/test/java/com/reservex/reservation/AdmissionIT.java), [six cancellations](api/src/test/java/com/reservex/reservation/CancellationIT.java), [four refund recovery tests](api/src/test/java/com/reservex/payment/RefundRecoveryIT.java) and [one scheduled retry](api/src/test/java/com/reservex/payment/RefundWorkerIT.java). It also runs [four reporting checks](api/src/test/java/com/reservex/reservation/ReportingIT.java), [five account, attendee and notice checks](api/src/test/java/com/reservex/reservation/OperationsIT.java), [four show cancellation checks](api/src/test/java/com/reservex/reservation/ShowCancellationIT.java) and [four recovery checks for admins](api/src/test/java/com/reservex/payment/AdminRecoveryIT.java). The saved Compose volume is separate. Run `scripts/toolchain.sh db-up` to restore the development service even if a test fails. See [M4B](docs/verification/m4b.md) for T01–T03 and the duplicate-owner query, and [M4C](docs/verification/m4c.md) for T04, a real five-minute run and scheduled cleanup.
+Testcontainers starts isolated PostgreSQL 17.12 databases, applies V1–V7 and removes the containers on normal completion. The suite runs 24 reservation, [17 payment](api/src/test/java/com/reservex/payment/PaymentIT.java), [11 recovery](api/src/test/java/com/reservex/payment/PaymentRecoveryIT.java), [six booking and admission checks](api/src/test/java/com/reservex/reservation/AdmissionIT.java), [six cancellations](api/src/test/java/com/reservex/reservation/CancellationIT.java), [four refund recovery tests](api/src/test/java/com/reservex/payment/RefundRecoveryIT.java) and [one scheduled retry](api/src/test/java/com/reservex/payment/RefundWorkerIT.java). It also runs [four reporting checks](api/src/test/java/com/reservex/reservation/ReportingIT.java), [five account, attendee and notice checks](api/src/test/java/com/reservex/reservation/OperationsIT.java), [four show cancellation checks](api/src/test/java/com/reservex/reservation/ShowCancellationIT.java) and [four recovery checks for admins](api/src/test/java/com/reservex/payment/AdminRecoveryIT.java). [Six live seat checks](api/src/test/java/com/reservex/reservation/LiveSeatsIT.java) cover subscription rules and delivery after commit. The saved Compose volume is separate. Run `scripts/toolchain.sh db-up` to restore the development service even if a test fails. See [M4B](docs/verification/m4b.md) for T01–T03 and the duplicate-owner query, and [M4C](docs/verification/m4c.md) for T04, a real five-minute run and scheduled cleanup.
 
 ## Run the browser and API tests
 
@@ -251,9 +255,9 @@ npx playwright install chromium --only-shell --no-remove
 npm run test:e2e
 ```
 
-The test command type-checks and bundles the app, starts a local preview on **4173**, then stops that preview. The real API must be available. Without the demo password, 20 checks run and 31 require local fixtures. The ticket, cancellation, reporting and operations suites disable screenshots, traces and video. Other failure screenshots stay in `tests/e2e/test-results/`.
+The test command type-checks and bundles the app, starts a local preview on **4173**, then stops that preview. The real API must be available. Without the demo password, 20 checks run and 36 require local fixtures. The live seat, ticket, cancellation, reporting and operations suites disable screenshots, traces and video. Other failure screenshots stay in `tests/e2e/test-results/`.
 
-For **51 browser tests**, run the API with the local profile, a fresh standard demo catalog, the default success scenario and no optional entry show. The three seeded discovery tests expect both Riverlight nights to be on sale, with Rooftop Sessions still upcoming. The four staff tests publish a fictional event in an isolated venue. The 13 [reservation checks](tests/e2e/reservations.spec.ts) use the demo customers. The [purchase tests](tests/e2e/tickets.spec.ts) book C3, C4 and B8. The [two cancellation tests](tests/e2e/z-cancellation.spec.ts) include a purchase and release of A8 and A9 on the second night. The [analytics checks](tests/e2e/analytics.spec.ts) read one owner's show and the [operations checks](tests/e2e/zz-operations.spec.ts) exercise account recovery, export and a separate purchase and release of A1 and A2 on the second night. Keep the default single worker so discovery counts and holds do not interfere. Run on a disposable local database with no active demo holds. Supply the same private password in a second zsh terminal.
+For **56 browser tests**, run the API with the local profile, a fresh standard demo catalog, the default success scenario and no optional entry show. The three seeded discovery tests expect both Riverlight nights to be on sale, with Rooftop Sessions still upcoming. The four staff tests publish a fictional event in an isolated venue. The 13 [reservation checks](tests/e2e/reservations.spec.ts) use the demo customers. The [five live seat tests](tests/e2e/live.spec.ts) cover changes from a second session, disconnects, old responses, bursts and lost messages. The [purchase tests](tests/e2e/tickets.spec.ts) book C3, C4 and B8. The [two cancellation tests](tests/e2e/z-cancellation.spec.ts) include a purchase and release of A8 and A9 on the second night. The [analytics checks](tests/e2e/analytics.spec.ts) read one owner's show and the [operations checks](tests/e2e/zz-operations.spec.ts) exercise account recovery, export and a separate purchase and release of A1 and A2 on the second night. Keep the default single worker so discovery counts and holds do not interfere. Run on a disposable local database with no active demo holds. Supply the same private password in a second zsh terminal.
 
 ```sh
 read -rs 'demo_password?Local demo password ' && echo
@@ -261,7 +265,7 @@ RESERVEX_DEMO_PASSWORD="$demo_password" npm run test:e2e
 unset demo_password
 ```
 
-Run the **52nd test** separately against a fresh [entry demo](#buy-and-check-in) using both flags shown there. Before unsetting the password, run `RESERVEX_ENTRY_DEMO=1 RESERVEX_DEMO_PASSWORD="$demo_password" npm run test:e2e -- tickets.spec.ts --grep "Live entry"`. This phone test buys and redeems A5 and A6 at Soundcheck Live.
+Run the **57th test** separately against a fresh [entry demo](#buy-and-check-in) using both flags shown there. Before unsetting the password, run `RESERVEX_ENTRY_DEMO=1 RESERVEX_DEMO_PASSWORD="$demo_password" npm run test:e2e -- tickets.spec.ts --grep "Live entry"`. This phone test buys and redeems A5 and A6 at Soundcheck Live.
 
 The [staff tests](tests/e2e/moderation.spec.ts) exercise submission, revision, approval and guest discovery in separate sessions. The [discovery tests](tests/e2e/discovery.spec.ts) include keyboard navigation, date and price matching, slow and failed reads, stale links and sales deadline refresh. The interruption, sold-out and deadline scenarios use controlled browser responses.
 
@@ -306,6 +310,7 @@ If a later build cannot connect, repeat step 1. Keep applied migration files unc
 | [api/src/main/java/com/reservex/account/](api/src/main/java/com/reservex/account/) | Session security, registration, profile permissions and [account tests](api/src/test/java/com/reservex/account/AccountHttpTests.java). |
 | [api/src/main/java/com/reservex/catalog/](api/src/main/java/com/reservex/catalog/) | Venues, performances, inventory, moderation, [public search](api/src/main/java/com/reservex/catalog/Discovery.java) and [tests](api/src/test/java/com/reservex/catalog/). |
 | [api/src/main/java/com/reservex/payment/](api/src/main/java/com/reservex/payment/) | Payment polling, simulator ledger, booking confirmation, cancellation, refund processing and delivery worker. |
+| [api/src/main/java/com/reservex/live/](api/src/main/java/com/reservex/live/) | Public WebSocket subscriptions for one show and seat change notices after commit. |
 | [api/src/main/java/com/reservex/ticket/](api/src/main/java/com/reservex/ticket/) | Booking history, private QR rendering, printing, credential digests and online admission. |
 | [api/src/main/java/com/reservex/db/](api/src/main/java/com/reservex/db/) | Short transactions with bounded retries for holds, payments and simulator operations. |
 | [api/src/main/java/com/reservex/http/](api/src/main/java/com/reservex/http/) | Shared API error responses. |
@@ -371,4 +376,4 @@ Use [the recovery drill](docs/verification/m6.md) for local failure scenarios. S
 
 Follow the [M7A instructions](tests/load/README.md) to run a short smoke check, three k6 browsing trials and a separate race for A5. The driver uses the packaged API on port 8081 and creates an isolated PostgreSQL database per trial. The regular preview can stay open. See the [measurements and limits](docs/verification/m7a.md) and [JSON results](docs/verification/m7a.json).
 
-Next, M7B adds real-time seat updates with a polling fallback.
+Next, M7C compares the public catalog with and without a local Valkey cache. Seat ownership stays in PostgreSQL.

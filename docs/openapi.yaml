@@ -1,7 +1,12 @@
 openapi: 3.0.3
 info:
   title: ReserveX local API
-  version: 1.13.0
+  version: 1.14.0
+  description: |
+    The public seat map can also receive change notices over a WebSocket at
+    /ws/seats?showId={id}. On a notice, read GET /api/v1/shows/{id}/seats again.
+    See docs/verification/m7b.md for the socket protocol and reconnection behavior.
+    Reservations and payments always use the authenticated HTTP operations below.
 servers:
   - url: http://127.0.0.1:8080
 paths:

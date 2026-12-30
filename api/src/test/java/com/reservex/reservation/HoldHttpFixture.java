@@ -56,7 +56,9 @@ public abstract class HoldHttpFixture {
                 .withDatabaseName("reservex_race").withPassword(UUID.randomUUID().toString())
                 .withLabel("reservex.test", "holds");
         if (Boolean.getBoolean("reservex.test.colima")) {
-            container.setPortBindings(List.of("127.0.0.1:15432:5432"));
+            // A separate loopback forward can keep the development preview online during integration tests.
+            int port = Integer.getInteger("reservex.test.port", 15432);
+            container.setPortBindings(List.of("127.0.0.1:" + port + ":5432"));
         }
         return container;
     }

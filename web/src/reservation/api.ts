@@ -22,7 +22,8 @@ export const code = (error: unknown) => error instanceof AccountError ? error.co
 export const seatPath = (id: string) => '/shows/' + id + '/seats'
 
 export async function inventory(id: string): Promise<Plan> {
-  const plan: Plan = await (await request(seatPath(id))).json()
+  // Repeated public availability reads should not extend an idle account session.
+  const plan: Plan = await (await request(seatPath(id), { credentials: 'omit' })).json()
   if (plan.showId !== id || !validId(plan.eventId) || ![plan.title, plan.venueName, plan.city, plan.timezone].every(text)
     || ![plan.serverNow, plan.startsAt, plan.salesOpenAt, plan.salesCloseAt, plan.cancelUntil].every(date)
     || !Array.isArray(plan.seats) || new Set(plan.seats.map(s => s.id)).size !== plan.seats.length

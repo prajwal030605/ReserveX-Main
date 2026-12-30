@@ -124,6 +124,7 @@ public class Cancellations {
             throw new ApiFailure(HttpStatus.CONFLICT, "NOT_CANCELLABLE", "Refresh the booking and check the seats.");
         }
         var refund = settlement.requestRefund(group, payment, "CANCELLED", at);
+        settlement.seatsChanged(group);
         db.update("""
                 INSERT INTO audit_log (actor_id, action, entity_type, entity_id, request_id, safe_details, created_at)
                 VALUES (?, 'CANCEL_BOOKING', 'ORDER', ?, ?, jsonb_build_object('refundId', ?::uuid, 'seats', ?), ?)

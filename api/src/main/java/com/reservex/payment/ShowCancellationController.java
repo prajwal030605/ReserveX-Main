@@ -5,6 +5,7 @@ import java.util.UUID;
 
 import com.reservex.account.Accounts;
 import com.reservex.http.ApiFailure;
+import com.reservex.live.SeatChanges;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -19,11 +20,13 @@ class ShowCancellationController {
     private final Accounts accounts;
     private final AdminCommands commands;
     private final JdbcTemplate db;
+    private final SeatChanges changes;
 
-    ShowCancellationController(Accounts accounts, AdminCommands commands, JdbcTemplate db) {
+    ShowCancellationController(Accounts accounts, AdminCommands commands, JdbcTemplate db, SeatChanges changes) {
         this.accounts = accounts;
         this.commands = commands;
         this.db = db;
+        this.changes = changes;
     }
 
     @PostMapping("/api/v1/admin/shows/{id}/cancel")
@@ -62,5 +65,6 @@ class ShowCancellationController {
                        jsonb_build_object('schemaVersion', 1, 'aggregateId', id)
                 FROM orders WHERE show_id=? AND status IN ('HELD', 'CONFIRMED')
                 """, id);
+        changes.cancelled(id);
     }
 }

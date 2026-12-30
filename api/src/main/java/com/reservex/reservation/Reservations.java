@@ -7,6 +7,7 @@ import java.util.UUID;
 
 import com.reservex.db.ShortTransactions;
 import com.reservex.http.ApiFailure;
+import com.reservex.live.SeatChanges;
 import com.reservex.reservation.HoldRequests.Result;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
@@ -34,9 +35,12 @@ class Reservations {
     private final NamedParameterJdbcTemplate named;
     private final ShortTransactions transactions;
     private final HoldRequests requests;
+    private final SeatChanges changes;
 
-    Reservations(JdbcTemplate db, NamedParameterJdbcTemplate named, ShortTransactions transactions, HoldRequests requests) {
+    Reservations(JdbcTemplate db, NamedParameterJdbcTemplate named, ShortTransactions transactions,
+            HoldRequests requests, SeatChanges changes) {
         this.db = db;
+        this.changes = changes;
         this.named = named;
         this.transactions = transactions;
         this.requests = requests;
@@ -136,7 +140,9 @@ class Reservations {
             throw new ApiFailure(HttpStatus.CONFLICT, "SEAT_CONFLICT", "Refresh the seating plan and choose again.");
         }
         enqueue(id, "HOLD_CREATED", now);
-        return Result.accepted(new Hold(id, show, "HELD", offers.stream().map(Offer::id).toList(),
+        var seatIds = offers.stream().map(Offer::id).toList();
+        changes.seats(show, seatIds);
+        return Result.accepted(new Hold(id, show, "HELD", seatIds,
                 offers.stream().map(Offer::label).toList(), total, "INR", now.toInstant(), deadline.toInstant(), false));
     }
 
@@ -151,7 +157,7 @@ class Reservations {
                     WHERE o.id = ? AND o.customer_id = ? FOR SHARE OF h
                     """, UUID.class, id, customer);
             if (shows.isEmpty()) throw Hold.missing();
-            return close(id, true);
+            return close(shows.getFirst(), id, true);
         });
         // Returning 410 inside the transaction would roll back the expiry.
         if (expired) throw Hold.expired();
@@ -163,12 +169,12 @@ class Reservations {
                     SELECT h.id FROM shows h JOIN orders o ON o.show_id = h.id
                     WHERE o.id = ? AND o.status = 'HELD' FOR SHARE OF h
                     """, UUID.class, id);
-            return !shows.isEmpty() && close(id, false);
+            return !shows.isEmpty() && close(shows.getFirst(), id, false);
         });
     }
 
     // Both paths already hold the show lock. Only a customer may release a still-valid group.
-    private boolean close(UUID id, boolean customerRelease) {
+    private boolean close(UUID show, UUID id, boolean customerRelease) {
         var order = db.queryForObject("""
                 SELECT status, expires_at FROM orders WHERE id = ? FOR UPDATE
                 """, (rs, n) -> new Order(rs.getString(1), rs.getTimestamp(2)), id);
@@ -196,6 +202,7 @@ class Reservations {
                 WHERE id = ?
                 """, expired ? "EXPIRED" : "RELEASED", now, expired ? "DEADLINE" : "CUSTOMER", now, id);
         enqueue(id, expired ? "HOLD_EXPIRED" : "HOLD_RELEASED", now);
+        changes.seats(show, seats);
         return expired;
     }
 

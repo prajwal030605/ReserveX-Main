@@ -27,6 +27,8 @@ async function customer(page: Page, who = 'one') {
 test('two buyers select the same pair locally, one wins and the other can recover', async ({ page, browser }) => {
   const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true })
   try {
+    // Withhold pushes on the phone to exercise an actual stale submission and 409.
+    await phone.routeWebSocket(/\/ws\/seats\?/, () => {})
     await Promise.all([customer(page), customer(phone, 'two')])
     await expect(button(phone, 'List')).toHaveAttribute('aria-pressed', 'true')
     for (const buyer of [page, phone]) {
@@ -68,6 +70,7 @@ async function release(page: Page) {
 test('a conflict drops just A6, preserves A5 and lets the phone hold a revised group', async ({ page, browser }) => {
   const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true })
   try {
+    await phone.routeWebSocket(/\/ws\/seats\?/, () => {})
     await Promise.all([customer(page), customer(phone, 'two')])
     await seat(phone, 'A5').tap()
     await seat(phone, 'A6').tap()
