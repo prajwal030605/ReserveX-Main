@@ -1,3 +1,4 @@
+import { paise } from '../catalog'
 import { useState, type FormEvent } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { eventsPath, write, type Listing, type Show, type Venue } from './api'
@@ -18,12 +19,6 @@ function instant(input: string, zone: string) {
   const rendered = localTime(new Date(wall).toISOString(), zone)
   const result = new Date(wall + (wall - Date.parse(rendered + 'Z'))).toISOString()
   return localTime(result, zone) === input ? result : ''
-}
-
-function paise(value: string) {
-  const [whole, fraction = ''] = value.split('.')
-  const amount = Number(whole + fraction.padEnd(2, '0'))
-  return /^[0-9]+([.][0-9]{1,2})?$/.test(value) && Number.isSafeInteger(amount) && amount > 0 ? amount : 0
 }
 
 export function Schedule() {
@@ -67,7 +62,7 @@ function ShowForm({ event, venue, show }: { event: Listing, venue: Venue, show?:
     if (times.salesOpenAt >= times.salesCloseAt || Date.parse(times.salesCloseAt) > Date.parse(times.startsAt) - 300000) {
       return setWarning('Open sales before closing them. Close at least five minutes before the show starts.')
     }
-    const sectionPrices = venue.sections.map(s => ({ sectionId: s.id, pricePaise: paise(String(input.get(s.id))) }))
+    const sectionPrices = venue.sections.map(s => ({ sectionId: s.id, pricePaise: paise(String(input.get(s.id))) ?? 0 }))
     if (sectionPrices.some(p => !p.pricePaise)) return setWarning('Enter a positive price with at most two decimal places.')
     const blockedSeatIds = venue.sections.flatMap(s => s.seats).filter(s => blocked.includes(s.label)).map(s => s.id)
     const data = { version: event.version, venueId: venue.id, ...times, sectionPrices, blockedSeatIds }

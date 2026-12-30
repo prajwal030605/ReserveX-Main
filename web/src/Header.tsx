@@ -1,6 +1,7 @@
 import { Activity, ArrowRight, UserRound } from 'lucide-react'
 import { Link, useLocation, useSearchParams } from 'react-router'
 import { authLink, destination } from './account/destination'
+import { SearchHeader } from './discovery/Filters'
 
 export function Header() {
   const { pathname } = useLocation()
@@ -14,11 +15,15 @@ export function Header() {
       ReserveX
     </span>
   )
+  const brand = <Link className="shrink-0" to="/" aria-label="ReserveX home">{logo}</Link>
+  if (pathname === '/' || pathname === '/events' || pathname.startsWith('/events/')) {
+    return <SearchHeader brand={brand} />
+  }
   return (
     <header className="@container border-b border-line">
       <div className={'mx-auto flex min-h-16 flex-wrap items-center justify-between gap-2 px-4 @2xl:min-h-20 @2xl:px-8 '
         + (staff ? 'max-w-[1312px]' : 'max-w-6xl')}>
-        {pathname === '/' ? logo : <Link className="shrink-0" to="/" aria-label="ReserveX system status">{logo}</Link>}
+        {brand}
         {login || pathname === '/register' ? (
           <div className="flex items-center gap-3 text-sm">
             <span className="hidden text-secondary @xl:block">
@@ -29,7 +34,7 @@ export function Header() {
             </Link>
           </div>
         ) : pathname === '/account' ? (
-          <Link className="nav-link" to="/"><Activity size={18} aria-hidden="true" /> System status</Link>
+          <Link className="nav-link" to="/status"><Activity size={18} aria-hidden="true" /> System status</Link>
         ) : (
           <Link className="nav-link" to="/account"><UserRound size={18} aria-hidden="true" /> My account</Link>
         )}

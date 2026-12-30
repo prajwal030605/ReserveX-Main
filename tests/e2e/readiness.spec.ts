@@ -13,8 +13,10 @@ test('reads the real Spring Boot response through the local proxy on load and re
   for (const action of ['open', 'retry']) {
     const response = page.waitForResponse(baseURL + health)
     if (action === 'open') {
-      await page.goto('/')
+      await page.goto('/status')
     } else {
+      await page.keyboard.press('Tab')
+      await expect(page.getByRole('link', { name: 'ReserveX home' })).toBeFocused()
       await page.keyboard.press('Tab')
       await expect(page.getByRole('link', { name: 'My account' })).toBeFocused()
       await page.keyboard.press('Tab')
@@ -32,7 +34,7 @@ test('reads the real Spring Boot response through the local proxy on load and re
 })
 
 test('a failed request clears the previous success and retry reaches the real API', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/status')
   await expectReady(page)
   await page.route(health, route => route.abort(), { times: 1 })
   await page.getByRole('button', { name: 'Check again' }).click()
@@ -45,7 +47,7 @@ test('a failed request clears the previous success and retry reaches the real AP
 
 test('a proxy error cannot diagnose the database or expose raw error text', async ({ page }) => {
   await page.route(health, route => route.fulfill({ status: 502, body: 'Internal proxy message' }))
-  await page.goto('/')
+  await page.goto('/status')
   await expect(page.getByRole('heading', { name: 'API unavailable' })).toBeVisible()
   await expect(page.getByRole('listitem').filter({ hasText: 'PostgreSQL' })).toContainText('Unknown')
   await expect(page.getByText(/Spring Boot is running on port 8080/)).toBeVisible()
@@ -59,7 +61,7 @@ test('a database error keeps the API reachable and offers recovery on a phone', 
     contentType: 'application/problem+json',
     json: { code: 'DATABASE_UNAVAILABLE', status: 503 },
   }), { times: 1 })
-  await page.goto('/')
+  await page.goto('/status')
   await expect(page.getByRole('heading', { name: 'Database unavailable' })).toBeVisible()
   await expect(page.getByRole('listitem').filter({ hasText: 'Spring Boot API' })).toContainText('Up')
   await expect(page.getByRole('listitem').filter({ hasText: 'PostgreSQL' })).toContainText('Unavailable')
@@ -69,14 +71,14 @@ test('a database error keeps the API reachable and offers recovery on a phone', 
 
 test('an unexpected payload cannot mark either service ready', async ({ page }) => {
   await page.route(health, route => route.fulfill({ json: { status: 'UP' } }))
-  await page.goto('/')
+  await page.goto('/status')
   await expect(page.getByRole('heading', { name: 'Unexpected response' })).toBeVisible()
   await expect(page.getByText('Up', { exact: true })).toHaveCount(0)
 })
 
 test('an HTML fallback with status 200 is a failed check', async ({ page }) => {
   await page.route(health, route => route.fulfill({ contentType: 'text/html', body: '<h1>Fallback</h1>' }))
-  await page.goto('/')
+  await page.goto('/status')
   await expect(page.getByRole('heading', { name: 'Unexpected response' })).toBeVisible()
   await expect(page.getByText('Unknown', { exact: true })).toHaveCount(2)
 })
@@ -88,7 +90,7 @@ test('a stalled check suppresses duplicate requests, times out and can be retrie
   })
   // Leave one request unanswered so the browser's real timeout fires.
   await page.route(health, () => {}, { times: 1 })
-  await page.goto('/')
+  await page.goto('/status')
   const button = page.getByRole('button', { name: 'Checking…' })
   await expect(button).toBeDisabled()
   await button.focus()

@@ -2,13 +2,15 @@
 
 ReserveX is an event booking project about a race between two buyers. Both can select A6. When they ask to hold it, only one should get the seat. If the other buyer requested A6 and A7 together, that buyer should get neither seat and a clear way to try again.
 
-**Current stage · M3B** — Customers can register and sign in. Organizers can create venues, configure shows and submit an event. An admin can request changes or publish all its shows together. [Try the review cycle](#review-an-event-in-two-browsers) with local demo accounts. Customer discovery and reservations are still planned.
+**Current stage · M3 complete** — Organizers can set up venues, seats and priced performances. Admins can request changes or approve all shows together. Guests can [find an event](#find-an-event-without-signing-in), compare dates and share their choice. Seat selection and reservations start in M4.
+
+[Discovery on desktop](docs/screenshots/discovery-desktop.png) · [Discovery on phone](docs/screenshots/discovery-phone.png) · [Filters](docs/screenshots/filters-phone.png) · [Show picker](docs/screenshots/event-detail-desktop.png) · [Phone details](docs/screenshots/event-detail-phone.png)
 
 [Organizer preview](docs/screenshots/organizer-desktop.png) · [Admin review](docs/screenshots/admin-review-desktop.png) · [Phone review](docs/screenshots/admin-review-phone.png)
 
 [Sign in](docs/screenshots/sign-in-desktop.png) · [Registration](docs/screenshots/register-phone.png) · [Workspace switcher](docs/screenshots/workspaces-phone.png) · [Database outage](docs/screenshots/database-outage-phone.png)
 
-To try it, [start the backend](#run-the-backend), then [start the web app](#run-the-web-app) in another terminal. Use fictional details and a disposable password. No cloud account is required.
+To try it, [start the backend](#run-the-backend) with the [optional local demo](#optional-staff-demo) for example listings. Then [start the web app](#run-the-web-app) in another terminal. Use fictional details and a disposable password. No cloud account is required.
 
 ## Run the backend
 
@@ -35,7 +37,7 @@ JAVA_HOME="$(/usr/libexec/java_home -F -v 21)" ./mvnw clean verify
 
 If your terminal already uses JDK 21, the two commands inside `api/` are `./mvnw clean verify` and `java -jar target/reservex-api-0.0.1-SNAPSHOT.jar`.
 
-Check for 62 tests with zero failures, errors or skips and `BUILD SUCCESS`. The Java tests use `reservex_test`. Schema checks roll back and HTTP tests remove their own unique fixtures. The JAR uses `reservex`. Flyway applies [V1 · identity](api/src/main/resources/db/migration/V1__users_and_roles.sql), [V2 · venues and catalog](api/src/main/resources/db/migration/V2__venues_and_catalog.sql) and [V3 · shows and inventory](api/src/main/resources/db/migration/V3__shows_and_inventory.sql) in order, skipping versions already installed.
+Check for 68 tests with zero failures, errors or skips and `BUILD SUCCESS`. The Java tests use `reservex_test`. Schema checks roll back and HTTP tests remove their own unique fixtures. The JAR uses `reservex`. Flyway applies [V1 · identity](api/src/main/resources/db/migration/V1__users_and_roles.sql), [V2 · venues and catalog](api/src/main/resources/db/migration/V2__venues_and_catalog.sql) and [V3 · shows and inventory](api/src/main/resources/db/migration/V3__shows_and_inventory.sql) in order, skipping versions already installed.
 
 V3 uses the PostgreSQL [btree_gist extension](https://www.postgresql.org/docs/17/btree-gist.html) for the venue schedule constraint. The local PostgreSQL image includes it. The migration login installs it automatically. The runtime login stays restricted.
 
@@ -62,7 +64,22 @@ npm ci
 npm run dev
 ```
 
-Open [ReserveX on port 5173](http://127.0.0.1:5173/). Expect **All systems ready**, with **Up** for both services. The page checks on load and on **Check again**. The time shows the last completed check. The [Vite proxy](web/vite.config.ts) forwards `/api/v1/health` to Spring Boot. PostgreSQL credentials stay on the server.
+Open [ReserveX on port 5173](http://127.0.0.1:5173/). The home page starts in Delhi. A new default database has no events. Visit [System status](http://127.0.0.1:5173/status) for **All systems ready** and **Check again**. The [Vite proxy](web/vite.config.ts) forwards `/api` to Spring Boot. PostgreSQL credentials stay on the server.
+
+## Find an event without signing in
+
+1. With the [local demo](#optional-staff-demo) on a fresh catalog, open [the Delhi guide](http://127.0.0.1:5173/). Find **Midnight Frequencies** and four other events. Only approved events with future published performances are public. An existing M3A or M3B draft stays private until [reviewed](#review-an-event-in-two-browsers).
+2. Enter **Riverlight** in the search box and press Enter. **Filters** accepts city, category, show date and a price range in rupees. Try ₹1,000–₹2,500. The card starts at ₹2,499 because there is a real ticket in that range. A gap such as ₹1,200–₹1,500 returns no match. **Clear filters** opens [all cities](http://127.0.0.1:5173/events).
+3. Open the event. Compare the two nights. Each has 59 unblocked seats including two wheelchair spaces. Use the arrow keys to change nights, reload or share the link. **Back to events** preserves the search. The venue clock determines the calendar day, even when the browser is in another time zone.
+4. Try **Rooftop Sessions** before its sales window or try an unknown event URL. Closed and unavailable choices cannot be selected. A selected show carries no seat rights. A real sold-out count needs the allocation and booking work in M4–M5. Playwright uses a simulated response for that screen.
+
+Try the same public API directly while the JAR runs.
+
+```sh
+curl -fsS 'http://127.0.0.1:8080/api/v1/events?city=Delhi&q=Riverlight&category=CONCERT&minPaise=100000&maxPaise=250000'
+```
+
+Follow `GET /api/v1/events/{id}` with the returned event ID. The [OpenAPI file](docs/openapi.yaml) documents the filters and fields. Each card uses the next matching show with sales still open or opening later. Price bounds apply to one unblocked seat in that show. Results sort by start and event ID. Keep the same search when passing `nextCursor` as `cursor` for the next page. Details also show closed sales until the performance starts. The browser uses five local [photos](web/public/events/) from the approved ReserveX Stitch designs.
 
 ## Try accounts and permissions
 
@@ -88,29 +105,30 @@ unset demo_password
 | `organizer.one@demo.reservex.test`, `organizer.two@demo.reservex.test` | Customer and Organizer |
 | `admin@demo.reservex.test` | Admin |
 
-Open **My account** and select **Organizer** or **Admin**. Each workspace checks the session's current permissions. To disable these logins, restart with the default command in step 2. Keep the local profile and its password off hosted systems.
+Open **My account** and select **Organizer** or **Admin**. Each workspace checks the session's current permissions. The local profile seeds the first organizer only when their catalog is empty and sample slugs are unused. It submits five new sample events for approval by the demo admin and returns a sixth for revision. Subsequent starts preserve existing data and dates. Restarting in the default profile disables demo logins. Previously approved public events stay visible. Keep the local profile and password off hosted systems.
 
 ## Review an event in two browsers
 
 Use the [optional staff demo](#optional-staff-demo) and keep the Vite app running. Use a separate browser profile or private window for the administrator so the two accounts have independent sessions.
 
-1. Sign in as `organizer.one@demo.reservex.test`. In [Events](http://127.0.0.1:5173/organizer), open the seeded **Midnight Frequencies** draft. To preserve the seed, choose **New event**, save a draft and add a show at an unused time instead. [Venues](http://127.0.0.1:5173/organizer/venues) also lets you build a hall, preview seat labels and mark wheelchair spaces.
+1. Sign in as `organizer.one@demo.reservex.test`. In [Events](http://127.0.0.1:5173/organizer), choose **New event**. Give it a unique title and description, save a draft and add a show at an unused future time. Choose a sales window that includes today. [Venues](http://127.0.0.1:5173/organizer/venues) also lets you build a hall, preview seat labels and mark wheelchair spaces.
 2. Check the venue-local times, section prices and blocked seats. Select **Submit for review**. The listing and shows are locked for editing.
 3. In the second browser, sign in as `admin@demo.reservex.test`. In the [review queue](http://127.0.0.1:5173/admin/events), open the event. Enter a reason such as “Please add the running time.” Choose **Request changes** and **Confirm rejection**.
 4. Reload the event in the organizer browser. Choose **Revise draft**, update the description and **Save draft**. Adjust any shows before choosing **Resubmit for review**.
 5. Refresh the admin queue. Check the revised description, enter a reason and choose **Approve**, then **Confirm publication**. Reload the organizer page to see **Shows published**. A stale decision requires reloading the latest version.
+6. Open [the public list](http://127.0.0.1:5173/events) in a signed-out browser and search for the venue. The listing now appears with its published price and date. An earlier draft, pending submission or rejected version returns 404 on the public detail route.
 
 An administrator cannot review their own submission. If another event wins the same venue slot, the entire submission stays in review. Request changes so the organizer can reschedule. Each event stores its latest decision, reason, reviewer and time. A later decision replaces those fields. Historical audit records are planned separately.
 
-These actions persist locally. To repeat the exercise after publication, create a new draft and choose an unused slot. The automated Java tests use their own fixtures and leave your catalog alone. Approval sets the event and show states in PostgreSQL. Customer-facing discovery comes in M3C.
+These actions persist locally. To repeat the exercise after publication, create a new draft and choose an unused slot. The automated Java tests use their own fixtures and leave your catalog alone.
 
 ## Inspect a venue and two shows
 
-Use the [optional staff demo](#optional-staff-demo) with the web app running. The local profile creates a private draft on the first run for the first organizer with an empty catalog. Subsequent starts preserve dates and edits. The default profile creates no demo accounts or events.
+Use the [optional staff demo](#optional-staff-demo) with the web app running. The default profile creates no demo accounts or events.
 
 1. Sign in as `organizer.one@demo.reservex.test`. In the same browser, open [my venues](http://127.0.0.1:5173/api/v1/organizer/venues) and [my events](http://127.0.0.1:5173/api/v1/organizer/events). These links return JSON. Append `/` followed by the item's `id` to each URL to read its details.
 2. **Riverlight Hall, Delhi** has 60 seats. Rows A–B cost ₹4,999, C–D ₹2,499 and E–F ₹999 in both performances. A5 and A6 straddle the aisle. C3 and C4 are together. F1 and F2 are wheelchair spaces. F10 is blocked.
-3. **Midnight Frequencies** starts with two draft shows seven and eight days after seeding, both at 7:30 PM local time. Compare A5 in each show's `seats` array. Its physical `seatId` matches, while each performance has its own inventory `id`. Prices use integer paise, so ₹4,999 appears as `499900`.
+3. **Midnight Frequencies** has two shows seven and eight days after seeding, both at 7:30 PM local time. Compare A5 in each show's `seats` array. Its physical `seatId` matches, while each performance has its own inventory `id`. Prices use integer paise, so ₹4,999 appears as `499900`.
 4. Copy the event detail URL. Sign out, sign in as `organizer.two@demo.reservex.test` and open it again. Expect 404. A customer gets 403 on the organizer list and a signed-out visitor gets 401.
 
 The [OpenAPI file](docs/openapi.yaml) describes the eleven organizer operations and three admin operations. Send the session cookie, current CSRF token and allowed origin on writes. Use the latest event `version` for edits, show configuration, submissions and decisions. A stale version returns 409. Send UTC timestamps ending in `Z` and one positive price per section. Close sales at least five minutes before the show. A failed change rolls back the whole transaction.
@@ -118,7 +136,7 @@ The [OpenAPI file](docs/openapi.yaml) describes the eleven organizer operations 
 To keep seat references stable, replace a layout only before configuring shows. For a revised layout, create another venue and move the draft show to it with its new section prices and blocked seat IDs. To repeat the tests without resetting your own catalog, run the following from `api/` on Java 21. The tests create and clean up isolated fixtures.
 
 ```sh
-./mvnw -o -B -ntp -Dtest=CatalogSchemaTests,CatalogHttpTests,DemoCatalogTests,ModerationHttpTests test
+./mvnw -o -B -ntp -Dtest=CatalogSchemaTests,CatalogHttpTests,DemoCatalogTests,ModerationHttpTests,DiscoveryHttpTests test
 ```
 
 ## Run the browser and API tests
@@ -130,9 +148,9 @@ npx playwright install chromium --only-shell --no-remove
 npm run test:e2e
 ```
 
-The test command type-checks and bundles the app, starts a local preview on **4173**, then stops that preview. The real API must be available. The default run covers 13 checks and skips four staff flows. Failure screenshots stay in `tests/e2e/test-results/`.
+The test command type-checks and bundles the app, starts a local preview on **4173**, then stops that preview. The real API must be available. Without the demo password, 20 checks run and seven require local fixtures. Failure screenshots stay in `tests/e2e/test-results/`.
 
-For **all 17 browser tests**, run the API with the local profile. In a second zsh terminal at the root, provide the same private demo password to Playwright. This exercise creates a fictional venue and event with unique names and publishes the event in the local demo. Use a disposable local database for a clean demonstration.
+For **all 27 browser tests**, run the API with the local profile and a fresh demo catalog. The three seeded discovery tests expect the two Riverlight nights to be on sale, with Rooftop Sessions still upcoming. The four staff tests use the same private demo password in a second zsh terminal. They publish a fictional event in an isolated venue. Keep these exercises on a disposable local database.
 
 ```sh
 read -rs 'demo_password?Local demo password ' && echo
@@ -140,13 +158,13 @@ RESERVEX_DEMO_PASSWORD="$demo_password" npm run test:e2e
 unset demo_password
 ```
 
-The [staff tests](tests/e2e/moderation.spec.ts) use separate signed-in browser sessions for the decision cycle. The interrupted save and empty queue checks use simulated responses.
+The [staff tests](tests/e2e/moderation.spec.ts) exercise submission, revision, approval and guest discovery in separate sessions. The [discovery tests](tests/e2e/discovery.spec.ts) include keyboard navigation, date and price matching, slow and failed reads, stale links and sales deadline refresh. The interruption, sold-out and deadline scenarios use controlled browser responses.
 
-To test the API directly, run the [Bruno collection](tests/bruno/) in order with cookies enabled. The [accounts folder](tests/bruno/accounts/) creates a random fictional customer and a temporary password in memory. It checks registration, login, allowed and denied reads, logout and the signed-out response. The browser and Bruno tests create disposable customers in the database used by the running API. Only run these against a local demo. They never delete existing accounts.
+Run [the Bruno collection](tests/bruno/) in order with cookies enabled. Its 13 checks cover readiness, customer signup and sign-in, access denial, logout, public browsing and invalid prices. The [accounts folder](tests/bruno/accounts/) creates a random fictional customer with a temporary password in memory. Browser and Bruno tests create data in the database used by the running API. They never delete existing accounts. See the [M3 verification record](docs/verification/m3.md) for the broader local checks and remaining limits.
 
 ## Verify recovery
 
-**API outage.** With the page open, stop the JAR with **Ctrl+C**. Select **Check again**. The API shows **Unavailable** and PostgreSQL shows **Unknown**. Restart the JAR from step 2, wait for startup and select **Try again**. Both rows should return to **Up**.
+**API outage.** With [System status](http://127.0.0.1:5173/status) open, stop the JAR with **Ctrl+C**. Select **Check again**. The API shows **Unavailable** and PostgreSQL shows **Unknown**. Restart the JAR from step 2, wait for startup and select **Try again**. Both rows should return to **Up**.
 
 **Database outage.** Leave the API running. This interrupts both local ReserveX databases, so finish any tests first. Run the commands from the repository root. Select **Check again** after stopping the database and **Try again** after restarting it.
 
@@ -179,11 +197,13 @@ If a later build cannot connect, repeat step 1. Keep applied migration files unc
 | [api/src/main/](api/src/main/) | [Spring Boot entry point](api/src/main/java/com/reservex/ReserveXApplication.java) and [local settings](api/src/main/resources/application.properties). |
 | [api/src/test/](api/src/test/) | [PostgreSQL constraints and privileges](api/src/test/java/com/reservex/IdentitySchemaTests.java) and [HTTP tests](api/src/test/java/com/reservex/ReserveXApplicationTests.java). |
 | [api/src/main/java/com/reservex/account/](api/src/main/java/com/reservex/account/) | Session security, registration, profile permissions and [account tests](api/src/test/java/com/reservex/account/AccountHttpTests.java). |
-| [api/src/main/java/com/reservex/catalog/](api/src/main/java/com/reservex/catalog/) | Owned venues, draft events, dated shows and [inventory tests](api/src/test/java/com/reservex/catalog/). |
+| [api/src/main/java/com/reservex/catalog/](api/src/main/java/com/reservex/catalog/) | Venues, performances, inventory, moderation, [public search](api/src/main/java/com/reservex/catalog/Discovery.java) and [tests](api/src/test/java/com/reservex/catalog/). |
 | [api/src/main/java/com/reservex/http/](api/src/main/java/com/reservex/http/) | Shared error responses for accounts and organizer requests. |
 | [web/src/account/](web/src/account/) | Sign-in, registration, workspace selection, API requests and return links. |
+| [web/src/discovery/](web/src/discovery/) | Guest search, filtering, show selection, data validation and responsive layout. |
+| [web/src/staff/](web/src/staff/) | Organizer and admin workflows for inventory, submission and review. |
 | [web/src/status/](web/src/status/) | [Request and response checks](web/src/status/readiness.ts) and [React status page](web/src/status/StatusPage.tsx). |
-| [tests/e2e/](tests/e2e/) | Playwright checks for [readiness](tests/e2e/readiness.spec.ts) and [accounts](tests/e2e/accounts.spec.ts) against the built frontend. |
+| [tests/e2e/](tests/e2e/) | Playwright checks for readiness, accounts, moderation and discovery against the built frontend. |
 | [docs/openapi.yaml](docs/openapi.yaml) | Current HTTP response contract for the local API. |
 | [docs/design/](docs/design/) | Follow the customer journey from [discovery](docs/design/01-discovery-desktop.png) to a [seat conflict](docs/design/05-conflict-phone.png) or [checkout](docs/design/06-checkout-desktop.png). |
 | [docs/architecture/](docs/architecture/README.md) | Trace the proposed system, reservation sequence and data model. |
@@ -193,7 +213,7 @@ If a later build cannot connect, repeat step 1. Keep applied migration files unc
 
 The local project notes include `STATUS.md` for progress, `LEARNING.md` for walkthroughs and `INTERVIEW.md` for practice. The original Stitch prototypes live separately under `.stitch/`.
 
-Next, M3C covers public discovery, shareable filters and show selection.
+Next, M4 starts the reservation engine with order and seat allocation constraints.
 
 ## Check the local setup on macOS
 

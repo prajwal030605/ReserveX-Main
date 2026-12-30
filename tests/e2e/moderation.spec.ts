@@ -95,7 +95,7 @@ test.describe('local staff demo', () => {
   test.skip(!password, 'Enable the local profile and set RESERVEX_DEMO_PASSWORD to run staff flows.')
   test.use({ timezoneId: 'America/New_York', actionTimeout: 7000 })
 
-  test('organizer corrects a rejected event, admin publishes and a stale tab cannot reverse it', async ({ page, browser }) => {
+  test('guest discovers a revised event only after approval and stale decisions cannot reverse it', async ({ page, browser }) => {
     test.setTimeout(60_000)
     const suffix = randomUUID().slice(0, 8)
     const hall = 'Lotus Hall ' + suffix
@@ -107,10 +107,19 @@ test.describe('local staff demo', () => {
     await addShow(page, hall)
     const id = new URL(page.url()).pathname.split('/').pop()
     const admin = await moderator(browser)
+    const guest = await browser.newPage()
+    const publicPath = '/api/v1/events/' + id
+    async function stillPrivate() {
+      expect((await guest.request.get(publicPath)).status()).toBe(404)
+      const results = await guest.request.get('/api/v1/events', { params: { q: name } })
+      expect((await results.json()).items).toEqual([])
+    }
     try {
+      await stillPrivate()
       await expect(admin.getByText(name, { exact: true })).toHaveCount(0)
       expect((await admin.request.get('/api/v1/admin/events/' + id)).status()).toBe(404)
       await click(page, 'Submit for review')
+      await stillPrivate()
       await expect(page.getByRole('heading', { name: 'Review in progress' })).toBeVisible()
       await admin.getByRole('link', { name: 'Refresh' }).click()
       await admin.getByRole('link', { name: new RegExp(name) }).click()
@@ -119,12 +128,14 @@ test.describe('local staff demo', () => {
       await click(admin, 'Request changes')
       await click(admin, 'Confirm rejection')
       await expect(admin.getByRole('heading', { name: 'Sent back for changes' })).toBeVisible()
+      await stillPrivate()
       await page.reload()
       await expect(page.getByText('Include the running time.')).toBeVisible()
       await click(page, 'Revise draft')
       await page.getByLabel('Description').fill('An original two-hour stage performance.')
       await click(page, 'Save draft')
       await click(page, 'Resubmit for review')
+      await stillPrivate()
       await expect(page.getByRole('heading', { name: 'Review in progress' })).toBeVisible()
       await admin.reload()
       await expect(admin.getByText('An original two-hour stage performance.')).toBeVisible()
@@ -144,7 +155,19 @@ test.describe('local staff demo', () => {
       await expect(page.getByRole('heading', { name: 'Shows published' })).toBeVisible()
       await expect(page.getByRole('link', { name: 'Add show' })).toHaveCount(0)
       await expect(page.getByRole('button', { name: 'Edit details' })).toHaveCount(0)
+      await guest.goto('/events')
+      const search = guest.getByRole('searchbox', { name: 'Search events or venues' })
+      await search.fill(hall)
+      await search.press('Enter')
+      await guest.getByRole('link', { name: new RegExp(name) }).click()
+      await expect(guest.getByRole('heading', { name })).toBeVisible()
+      await expect(guest.getByRole('radio')).toHaveAccessibleName(/7:30 PM IST.*₹2,499.50.*Sales open/)
+      const snapshot = await guest.request.get(publicPath)
+      expect(snapshot.status()).toBe(200)
+      expect(await snapshot.text()).not.toContain('Schedule and description verified.')
+      expect((await guest.request.get('/api/v1/me')).status()).toBe(401)
     } finally {
+      await guest.close()
       await admin.context().close()
     }
   })

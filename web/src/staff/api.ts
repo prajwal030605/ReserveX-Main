@@ -48,19 +48,4 @@ export async function write<T>(path: string, body: object, method: 'POST' | 'PAT
   return response.json()
 }
 
-export function when(utc: string, zone: string, options: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle: 'short' }) {
-  return new Intl.DateTimeFormat('en-IN', { ...options, timeZone: zone }).format(new Date(utc))
-}
-
-export function price(paise: number) {
-  return '₹' + (paise / 100).toLocaleString('en-IN', { minimumFractionDigits: paise % 100 ? 2 : 0 })
-}
-
-export const categories = {
-  CONCERT: 'Concert', COMEDY: 'Comedy', SPORTS: 'Sports', COLLEGE_FEST: 'College fest',
-  WORKSHOP: 'Workshop', THEATRE: 'Theatre',
-} as const
-
-export function category(value: string) {
-  return categories[value as keyof typeof categories] ?? value
-}
+export { categories, category, price, when } from '../catalog'

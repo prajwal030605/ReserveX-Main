@@ -4,6 +4,7 @@ import { Header } from './Header'
 import { AccountPage } from './account/AccountPage'
 import { AuthPage } from './account/AuthPage'
 import { StatusPage } from './status/StatusPage'
+import { Browse, EventPage } from './discovery/Discovery'
 import { Workspace } from './staff/Workspace'
 import { EventList, NewEvent, OrganizerDetail } from './staff/Organizer'
 import { Schedule } from './staff/Schedule'
@@ -11,12 +12,16 @@ import { Venues } from './staff/Venues'
 import { Queue, ReviewPage } from './staff/Review'
 import './styles.css'
 import './staff/staff.css'
+import './discovery/discovery.css'
 
 createRoot(document.getElementById('root')!).render(
   <BrowserRouter>
     <Header />
     <Routes>
-      <Route path="/" element={<StatusPage />} />
+      <Route path="/" element={<Browse />} />
+      <Route path="/events" element={<Browse />} />
+      <Route path="/events/:id" element={<EventPage />} />
+      <Route path="/status" element={<><title>System status · ReserveX</title><StatusPage /></>} />
       <Route path="/login" element={<AuthPage key="login" register={false} />} />
       <Route path="/register" element={<AuthPage key="register" register />} />
       <Route path="/account" element={<AccountPage />} />

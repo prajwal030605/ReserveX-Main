@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: ReserveX local API
-  version: 1.3.0
+  version: 1.4.0
 servers:
   - url: http://127.0.0.1:8080
 paths:
@@ -132,6 +132,65 @@ paths:
         '204': { description: Signed out. }
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
+  /api/v1/events:
+    get:
+      operationId: discoverEvents
+      summary: Find approved events with a matching published show
+      description: |
+        The earliest future match with sales still open or opening later represents each event.
+        All filters must match that show. Price bounds are inclusive and must match one unblocked ticket.
+        Sort by matching start time then event ID. Send the same filters with the next cursor.
+      parameters:
+        - name: q
+          in: query
+          description: Literal substring of title or venue, ignoring case.
+          schema: { type: string, maxLength: 150 }
+        - name: city
+          in: query
+          description: Exact venue city, ignoring case.
+          schema: { type: string, maxLength: 100 }
+        - name: category
+          in: query
+          schema: { $ref: '#/components/schemas/EventCategory' }
+        - name: date
+          in: query
+          description: Calendar day of the show start in the venue time zone.
+          schema: { type: string, format: date }
+        - name: minPaise
+          in: query
+          schema: { type: integer, format: int64, minimum: 0 }
+        - name: maxPaise
+          in: query
+          schema: { type: integer, format: int64, minimum: 0 }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Public page. No matches returns an empty items array.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DiscoveryPage' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Retry' }
+  /api/v1/events/{id}:
+    get:
+      operationId: getPublicEvent
+      summary: Compare future public performances and booking policies
+      description: Shows with closed sales remain visible here until their start. All prices use INR paise.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Public event with performances in start time and ID order.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PublicEvent' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Retry' }
   /api/v1/organizer/venues:
     get:
       operationId: listVenues
@@ -471,6 +530,73 @@ components:
       schema: { type: string, format: uri }
       description: The browser supplies its own origin. Local clients use the loopback API origin.
   schemas:
+    EventCategory:
+      type: string
+      enum: [CONCERT, COMEDY, SPORTS, COLLEGE_FEST, WORKSHOP, THEATRE]
+    DiscoveryPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/EventCard' } }
+        nextCursor: { type: string, nullable: true }
+    EventCard:
+      type: object
+      additionalProperties: false
+      required: [id, title, category, slug, nextShow, fromPaise]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        slug: { type: string }
+        category: { $ref: '#/components/schemas/EventCategory' }
+        nextShow: { $ref: '#/components/schemas/PublicShow' }
+        fromPaise:
+          type: integer
+          format: int64
+          nullable: true
+          minimum: 1
+          description: Lowest unblocked price matching the filter, or null with no sellable inventory.
+    PublicEvent:
+      type: object
+      additionalProperties: false
+      required: [id, title, category, slug, description, shows, holdSeconds, maxSeats]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        slug: { type: string }
+        category: { $ref: '#/components/schemas/EventCategory' }
+        description: { type: string }
+        shows:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/PublicShow' }
+        holdSeconds: { type: integer, minimum: 1 }
+        maxSeats: { type: integer, minimum: 1, maximum: 6 }
+    PublicShow:
+      type: object
+      additionalProperties: false
+      description: |
+        Snapshot from the database. M3 counts unblocked inventory. An entirely blocked show is UNAVAILABLE.
+        SOLD_OUT is reserved for exhausted saleable inventory when allocations exist. No sale is simulated here.
+      required: [id, venueName, city, address, timezone, startsAt, endsAt, salesOpenAt, salesCloseAt,
+                 cancelUntil, serverNow, state, remaining, accessibleRemaining, minPaise, maxPaise]
+      properties:
+        id: { type: string, format: uuid }
+        venueName: { type: string }
+        city: { type: string }
+        address: { type: string }
+        timezone: { type: string, example: Asia/Kolkata }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        salesOpenAt: { type: string, format: date-time }
+        salesCloseAt: { type: string, format: date-time }
+        cancelUntil: { type: string, format: date-time, description: Inclusive cutoff 24 hours before start. }
+        serverNow: { type: string, format: date-time }
+        state: { type: string, enum: [UPCOMING, ON_SALE, CLOSED, UNAVAILABLE, SOLD_OUT] }
+        remaining: { type: integer, minimum: 0 }
+        accessibleRemaining: { type: integer, minimum: 0 }
+        minPaise: { type: integer, format: int64, minimum: 1, nullable: true }
+        maxPaise: { type: integer, format: int64, minimum: 1, nullable: true }
     Submission:
       type: object
       description: Only an owned draft with at least one fully priced show can enter review.

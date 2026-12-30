@@ -18,16 +18,53 @@ class DemoCatalogTests {
     @Autowired JdbcTemplate db;
     @Autowired Venues venues;
     @Autowired Events events;
+    @Autowired Moderation moderation;
+    @Autowired Discovery discovery;
+
+    @Test
+    void freshStaffDemoPublishesOnlyNewSamplesAndNeverApprovesEditsOnRestart() {
+        assertEquals("reservex_test", db.queryForObject("SELECT current_database()", String.class));
+        var owner = demoUser("organizer.one", "ORGANIZER");
+        var admin = demoUser("admin", "ADMIN");
+        var seed = new LocalCatalog(db, venues, events, moderation);
+        seed.run(null);
+        var filters = new Discovery.Filters("", "Delhi", "", null, null, null);
+        var page = discovery.search(filters, null, 20);
+        assertEquals(java.util.List.of("Midnight Frequencies", "The Last Metro", "Clay Sunday",
+                        "Monsoon Stories", "Rooftop Sessions"),
+                page.items().stream().map(Discovery.Card::title).toList());
+        assertEquals(5, db.queryForObject("SELECT count(*) FROM events WHERE reviewed_by=? AND status='APPROVED'",
+                Integer.class, admin));
+        var concerts = discovery.event(page.items().getFirst().id()).shows();
+        assertEquals(2, concerts.size());
+        assertEquals(59, concerts.getFirst().remaining());
+        assertEquals(2, concerts.getFirst().accessibleRemaining());
+        assertEquals(99900, concerts.getFirst().minPaise());
+        assertEquals(499900, concerts.getFirst().maxPaise());
+        assertEquals("UPCOMING", page.items().getLast().nextShow().state());
+        var returned = events.list(owner, null, 20).items().stream()
+                .filter(item -> item.status().equals("REJECTED")).findFirst().orElseThrow();
+        var edit = events.edit(owner, returned.id(), new Events.Input("Revised", "revised", "COMEDY",
+                "Under revision", returned.version()));
+        seed.run(null);
+        assertEquals(edit, events.get(owner, returned.id()));
+        assertEquals(6, events.list(owner, null, 20).items().size());
+        assertEquals(5, discovery.search(filters, null, 20).items().size());
+    }
+
+    private UUID demoUser(String name, String role) {
+        var user = db.queryForObject("""
+                INSERT INTO users (email, display_name, password_hash) VALUES (?, 'Test', 'unused') RETURNING id
+                """, UUID.class, name + "@demo.reservex.test");
+        db.update("INSERT INTO user_roles (user_id, role) VALUES (?, ?)", user, role);
+        return user;
+    }
 
     @Test
     void seedsTwoDelhiPerformancesOnceAndPreservesEdits() {
         assertEquals("reservex_test", db.queryForObject("SELECT current_database()", String.class));
-        var owner = db.queryForObject("""
-                INSERT INTO users (email, display_name, password_hash)
-                VALUES ('organizer.one@demo.reservex.test', 'Test', 'unused') RETURNING id
-                """, UUID.class);
-        db.update("INSERT INTO user_roles (user_id, role) VALUES (?, 'ORGANIZER')", owner);
-        var seed = new LocalCatalog(db, venues, events);
+        var owner = demoUser("organizer.one", "ORGANIZER");
+        var seed = new LocalCatalog(db, venues, events, moderation);
         seed.run(null);
         var venue = venues.get(owner, venues.list(owner, null, 20).items().getFirst().id());
         var draft = events.get(owner, events.list(owner, null, 20).items().getFirst().id());

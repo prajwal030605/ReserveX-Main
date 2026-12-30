@@ -44,6 +44,7 @@ public class ApiErrors {
     @ExceptionHandler({DataAccessException.class, TransactionException.class, InternalAuthenticationServiceException.class})
     void unavailable(HttpServletRequest request, HttpServletResponse response) throws IOException {
         boolean catalog = request.getRequestURI().startsWith("/api/v1/organizer/")
+                || request.getRequestURI().startsWith("/api/v1/events")
                 || request.getRequestURI().startsWith("/api/v1/admin/events");
         send(response, HttpStatus.SERVICE_UNAVAILABLE,
                 catalog ? "CATALOG_UNAVAILABLE" : "ACCOUNT_SERVICE_UNAVAILABLE",

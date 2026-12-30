@@ -1,0 +1,24 @@
+meta {
+  name: Reject reversed prices
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/api/v1/events?minPaise=50000&maxPaise=10000
+  body: none
+  auth: none
+}
+
+params:query {
+  minPaise: 50000
+  maxPaise: 10000
+}
+
+tests {
+  test("Price bounds must be ordered", () => {
+    expect(res.status).to.equal(400);
+    expect(res.body.code).to.equal("INVALID_FILTER");
+    expect(res.body.requestId).to.be.a("string");
+  });
+}
