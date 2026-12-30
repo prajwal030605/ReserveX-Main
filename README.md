@@ -2,7 +2,11 @@
 
 ReserveX is an event booking project about a race between two buyers. Both can select A6. When they ask to hold it, only one should get the seat. If the other buyer requested A6 and A7 together, that buyer should get neither seat and a clear way to try again.
 
-**Current stage · M8C · Hosted database and release build** — Customers can [find a show](#find-an-event-without-signing-in), [watch seats change live](#try-the-two-browser-demo), [buy and print tickets](#buy-and-check-in) and [cancel a whole booking](#cancel-a-booking). Organizers can admit each seat once, [check sales](#read-a-show-report) and export attendees. Admins can [trace orders and recover failed jobs](#run-operations). Payments and refunds run in a local simulator.
+**[Try ReserveX in Delhi](https://reservex-theta.vercel.app/events?city=Delhi)** · [Service status](https://reservex-theta.vercel.app/status) · [Live verification](docs/verification/m8c.md#public-preview)
+
+Pick a show and choose seats. To hold them, create a fictional customer with a unique address ending in `@example.test` and a new demo-only password. Payment and refund are simulated. No card or email access is needed. After inactivity, allow about a minute for the API to wake and select **Try again**. The current listings have fixed dates. The last sale closes on 13 January 2027 at 18:55 IST.
+
+**M8C · Public customer preview** — Customers can [find a show](#find-an-event-without-signing-in), [watch seats change](#try-the-two-browser-demo), [buy and print tickets](#buy-and-check-in) and [cancel a whole booking](#cancel-a-booking). Use the [local demo](#try-a-clean-demo) for staff roles. Organizers can admit each seat once, [check sales](#read-a-show-report) and export attendees. Admins can [trace orders and recover failed jobs](#run-operations).
 
 [Live seat map](docs/screenshots/live-seats-desktop.png) · [A5 held and A6 still selected on a phone](docs/screenshots/live-seats-phone.png) · [How recovery works](docs/verification/m7b.md)
 
@@ -36,7 +40,7 @@ Open [ReserveX](http://127.0.0.1:4180/) and sign in as `customer.one@demo.reserv
 
 [See the dashboard](docs/screenshots/local-monitoring.png) · [Startup and test results](docs/verification/m8a.md) · [T01–T16 audit](docs/verification/m8a-acceptance.md) · [GitHub checks](https://github.com/prajwal030605/ReserveX-Main/actions/workflows/ci.yml)
 
-[M8C release checks](docs/verification/m8c.md) · The release build passed a mobile booking test against Supabase through a local HTTPS proxy. Public hosting on Render and Vercel is pending. [Try the local demo](#try-a-clean-demo).
+The public preview uses Vercel for the frontend, Render for the Spring API and Supabase for PostgreSQL. Seat availability refreshes about every five seconds while the page is visible and online. The local demo uses WebSockets. Both versions check availability in PostgreSQL when the customer requests a hold.
 
 For development with persistent data, [start the backend](#run-the-backend) with the [optional local demo](#optional-staff-demo) for example listings. Then [start the web app](#run-the-web-app).
 
@@ -347,8 +351,7 @@ If a later build cannot connect, repeat step 1. Keep applied migration files unc
 | [scripts/toolchain.sh](scripts/toolchain.sh) | Start, test and stop the project’s local Docker environment. |
 | [infra/](infra/) | Local PostgreSQL, database provisioning and VM port rules. |
 | [.nvmrc](.nvmrc) | Specify the Node.js version used for the project. |
-
-The local project notes include `STATUS.md` for progress, `LEARNING.md` for walkthroughs and `INTERVIEW.md` for practice. The original Stitch prototypes live separately under `.stitch/`.
+| [scripts/vercel.mjs](scripts/vercel.mjs) | Build the public frontend, check the upload contents and generate the API proxy and page routes. See the [release procedure](docs/verification/m8c.md#release-procedure). |
 
 ## Read a show report
 

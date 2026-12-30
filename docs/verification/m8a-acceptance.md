@@ -1,6 +1,6 @@
 # M8A · Acceptance audit
 
-Of the [16 acceptance scenarios](../../RESERVEX.md#9-acceptance-tests-and-evidence), **14 passed locally, one has partial evidence and one needs a hosted preview**. These are results recorded through M7. The milestone reports describe the runs, including manual restarts. The source links show which parts have automated checks. All money movements used the local simulator.
+**15 of the [16 acceptance scenarios](../../RESERVEX.md#9-acceptance-tests-and-evidence) passed. T13 remains partial.** The M8A audit recorded 14 local passes through M7. The [M8C public preview](m8c.md#public-preview) added T16 on 30 December 2026. All payments and refunds used the simulator.
 
 ## Seat selection and expiry
 
@@ -31,9 +31,8 @@ Of the [16 acceptance scenarios](../../RESERVEX.md#9-acceptance-tests-and-eviden
 | T13 | **Partial** | Chromium covered keyboard purchase, focus, names, refresh during a hold, phone emulation and 200% CSS zoom. The live region changed once at 60 seconds, 15 seconds and expiry. Actual speech and physical phone use remain unverified. | [M5C](m5c.md) · [Timer](../../tests/e2e/reservations.spec.ts) · [Purchase](../../tests/e2e/tickets.spec.ts) |
 | T14 | Passed | After the A5/A6 refund settled, the pair contributed 999,800 paise gross, zero net and zero occupied seats. | [M6](m6.md) · [Reporting](../../api/src/test/java/com/reservex/reservation/ReportingIT.java) |
 | T15 | Passed | Closing the show stopped holds and admissions. The API restarted with three refunds in progress, including an earlier customer cancellation. All affected orders closed. Three refunds settled once each, with no valid tickets, active allocations or unresolved jobs left. | [M6 restart](m6.md) · [Show cancellation](../../api/src/test/java/com/reservex/reservation/ShowCancellationIT.java) |
-| T16 | **Hosted check pending** | Local account and browser tests cover sessions, CSRF protection and private responses. They cannot establish how the preview host forwards cookies, caches responses or handles nested routes. | [M6 limits](m6.md) · [Account API](../../api/src/test/java/com/reservex/account/AccountHttpTests.java) · [Browser](../../tests/e2e/accounts.spec.ts) |
+| T16 | Passed on the public preview | Two independent Chromium sessions signed in through Vercel. Nested checkout and ticket refreshes worked, private reads had no-store, cross-account reads returned 404, missing CSRF and incorrect Origin returned 403, and replaying a signed-out cookie returned 401. | [Hosted results](m8c.md#public-preview) · [Account API](../../api/src/test/java/com/reservex/account/AccountHttpTests.java) · [Local browser tests](../../tests/e2e/accounts.spec.ts) |
 
 ## Remaining checks
 
 - **Accessibility** — Complete a purchase on a physical phone. With a screen reader enabled, verify each control’s name, focus after refresh, spoken seat states and a single audible warning at each timer threshold. Record the device, browser and screen reader.
-- **Hosted preview** — Once authorized, sign in through the preview, hard-refresh a nested private route and confirm the session survives. Verify that a write without a CSRF token fails, private responses carry `Cache-Control: no-store`, and logout invalidates the original session. If the proxy breaks cookie forwarding, repeat on the single-origin fallback.
